@@ -22,6 +22,8 @@ model namasteCodes {
   synonyms          String?
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
+
+  mappings          Mapping[]
 }
 
 model icdCodes {
@@ -33,12 +35,14 @@ model icdCodes {
   indexTerm         indexTerms[]
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
+
+  mappings          Mapping[]
 }
 
 model indexTerms {
   id                Int                   @id @default(autoincrement())
   language          String?
-  value             String
+  value             String                @unique
   foundationReference String?
   icdCodeId         String
   icdCode           icdCodes?             @relation(fields: [icdCodeId], references: [id])
@@ -50,6 +54,22 @@ enum EnumLinearization {
   MMS
   TM2
 }
+
+model Mapping {
+  id             String           @id @default(uuid())
+  icdCodeId      String
+  namasteCodeId  String
+  icdCodeValue   String        // e.g. "ME10.1"
+  icdType        EnumLinearization // MMS or TM2
+  namasteCodeVal String        // e.g. "AAB1.1"
+  icdCode        icdCodes       @relation(fields: [icdCodeId], references: [id])
+  namasteCode    namasteCodes   @relation(fields: [namasteCodeId], references: [id])
+  createdAt      DateTime       @default(now())
+
+  @@unique([icdCodeId, namasteCodeId])
+}
+
+
 
 
 
