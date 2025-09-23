@@ -2,7 +2,7 @@ import prisma from "../db/dbconfig.js";
 import dotenv from 'dotenv';
 import xlsx from 'node-xlsx';   
 import Fuse from "fuse.js";
-import { fetchLinearizationsForMMS, getToken, searchByEnglish, searchEntity } from "../helpers/service.js";
+import { fetchLinearizationsForMMS, getToken, searchByEnglish, searchEntity, syncMappings } from "../helpers/service.js";
 import { title } from "process";
 dotenv.config();
 
@@ -30,59 +30,59 @@ export const searchAndStoreIcdItems = async(req, res) => {
         const entityId = entity.id.split("/").pop(); 
         let detailsMMS = await fetchLinearizationsForMMS(entityId, token); 
 
+        const typeMatch = detailsMMS.title?.["@value"].match(/\((.*?)\)/); 
+        const typeValue = typeMatch ? typeMatch[1] : null; 
         
-        let MMSResponse = {
-            name: Name, 
-            code: detailsMMS.code || null, 
-            title: detailsMMS.title?.["@value"] || null, 
-            description: detailsMMS.indexTerm || null
-        }
-        if (detailsMMS && detailsMMS.indexTerm) {
-            // Extract type from title
-            const typeMatch = detailsMMS.title?.["@value"].match(/\((.*?)\)/); 
-            const typeValue = typeMatch ? typeMatch[1] : null; 
-        
-            // Create or upsert ICD code (only once per code)
-            const createdIcdCode = await prisma.icdCodes.upsert({
-                where: { code: detailsMMS.code },
-                update: {
-                    name: Name,
-                    title: detailsMMS.title?.["@value"] || null,
-                    type: typeValue
-                },
-                create: {
-                    name: Name,
-                    title: detailsMMS.title?.["@value"] || null,
-                    code: detailsMMS.code,
-                    type: typeValue
-                }
-            });
-        
-            const icdCodeId = createdIcdCode.id;
-        
-            // Loop through each indexTerm and store individually
-            for (const item of detailsMMS.indexTerm) {
-                const labelValue = item.label?.["@value"] || null;
-                const foundationRef = item.foundationReference || null;
-                const labelLanguage = item.label?.["@language"] || "en"; // default to 'en' if missing
-        
-                // Only store if there is a value
-                if (labelValue) {
-                    await prisma.indexTerms.create({
-                        data: {
-                            language: labelLanguage,
-                            value: labelValue,
-                            foundationReference: foundationRef,
-                            icdCode: {
-                                connect: { id: icdCodeId }
+        if(typeValue === 'TM2'){
+            let MMSResponse = {
+                name: Name, 
+                code: detailsMMS.code || null, 
+                title: detailsMMS.title?.["@value"] || null, 
+                description: detailsMMS.indexTerm || null
+            }
+            if (detailsMMS && detailsMMS.indexTerm) {
+                // Create or upsert ICD code (only once per code)
+                const createdIcdCode = await prisma.icdCodes.upsert({
+                    where: { code: detailsMMS.code },
+                    update: {
+                        name: Name,
+                        title: detailsMMS.title?.["@value"] || null,
+                        type: typeValue
+                    },
+                    create: {
+                        name: Name,
+                        title: detailsMMS.title?.["@value"] || null,
+                        code: detailsMMS.code,
+                        type: typeValue
+                    }
+                });
+            
+                const icdCodeId = createdIcdCode.id;
+            
+                // Loop through each indexTerm and store individually
+                for (const item of detailsMMS.indexTerm) {
+                    const labelValue = item.label?.["@value"] || null;
+                    const foundationRef = item.foundationReference || null;
+                    const labelLanguage = item.label?.["@language"] || "en"; // default to 'en' if missing
+            
+                    // Only store if there is a value
+                    if (labelValue) {
+                        await prisma.indexTerms.create({
+                            data: {
+                                language: labelLanguage,
+                                value: labelValue,
+                                foundationReference: foundationRef,
+                                icdCode: {
+                                    connect: { id: icdCodeId }
+                                }
                             }
-                        }
-                    });
+                        });
+                    }
                 }
             }
+            return res.status(200).json(MMSResponse,{message: "icd-11 details stored successfully"})
         }
-        
-        return res.status(200).json(MMSResponse,{message: "icd-11 details stored successfully"})
+        return res.status(400).json({message: 'this is not the tm2 module'}); 
     }
     catch(e){
         return res.status(500).json({error: e.message, message: "Internal server Error"}); 
@@ -185,14 +185,18 @@ export const getBothData = async(req, res) => {
     }
 }
 
-// get the dual coding of the tm2 and mms
-// export const getBothData = async(req, res) => {
-//     try{
+// get the complete coding data mms, tm2 and namaste
+export const getBothDataMMs = async(req, res) => {
+    try{
+        const { englishName, sanskritName }  = req.body;
+
+        const newData = await syncMappings(englishName, sanskritName);
+        return res.status(200).json(newData);
+    }
+    catch(e){
+        return res.status(500).json({error: e.message, message: "Internal server Error"})
+    }
+}
 
 
 
-//     }
-//     catch(e){
-//         return req.status(500).json({error: e.message, message: 'Internal server Error'})
-//     }
-// }
