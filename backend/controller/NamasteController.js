@@ -9,7 +9,7 @@ export const uploadFile = async(req, res) => {
             return res.status(400).json({message: "csv file is required"})
         }
 
-        const workSheets = xlsx.parse(req.file.buffer); 
+        const workSheets = xlsx.parse(req.file.path);
         const rows = workSheets[0].data; 
 
         for(let i = 1; i<rows.length; i++){
@@ -20,6 +20,16 @@ export const uploadFile = async(req, res) => {
             }
 
             const [Code, sanskrit_name, tamil_name, preferred_term] = row; 
+
+            const codestr = String(Code).trim(); 
+
+            const existing = await prisma.namasteCodes.findUnique({
+                where: {
+                    code: codestr
+                }
+            }); 
+
+            if(existing) continue; 
 
             await prisma.namasteCodes.create({
                 data:{

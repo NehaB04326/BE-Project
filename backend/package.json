@@ -20,7 +20,8 @@
     "fuse.js": "^6.6.2",
     "multer": "^2.0.2",
     "node-xlsx": "^0.24.0",
-    "nodemon": "^3.1.10"
+    "nodemon": "^3.1.10",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "prisma": "^6.16.2"

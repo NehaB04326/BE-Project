@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getBothData, getBothDataMMs, searchAndStoreIcdItems, searchAndStoreIcdMMsItems } from "../controller/IcdController.js";
+import { getBothData, getBothDataMMs, getDataByName, getDetialsCodeForDisorders, searchAndStoreIcdItems, searchAndStoreIcdMMsItems } from "../controller/IcdController.js";
 import { uptime } from "process";
 const router = Router(); 
 
@@ -11,6 +11,9 @@ router.post('/get_icd_tm2/:Name', searchAndStoreIcdItems);
 router.post('/get_both_data', getBothData);
 router.post('/get_icd_mms/:Name', searchAndStoreIcdMMsItems); 
 router.post('/icd/sync', getBothDataMMs);
+router.get('/icd/get_data/:title', getDataByName); 
+router.post('/icd/get_icd_code/:code', getDetialsCodeForDisorders); 
 
-export default router; 
+
+export default router;  
 

@@ -80,22 +80,25 @@ export const searchByEnglish = async(englishQuery) => {
     })); 
 
     const namasteFuse = new Fuse(normalizedNamasteRows, {
-        keys: ['englishName'], 
+        keys: ['englishName', "sanskritName"], 
         threshold: 0.3,
         ignoreLocation: true,
         isCaseSensitive: false
     }); 
 
+
     const namasteMatch = namasteFuse.search(englishQuery.toLowerCase().trim())?.[0]?.item; 
+
     if(!namasteMatch){
-        return res.status(400).json({message: 'No matching namaste record found'}); 
+      return "No matching found";  
     }
 
     const icdRows = await prisma.indexTerms.findMany({
         include: {
             icdCode: true
         }
-    }); 
+    });
+    
 
     const normalizedIcdRows = icdRows.map(row => ({
         ...row, 
@@ -111,11 +114,12 @@ export const searchByEnglish = async(englishQuery) => {
     }));
     
     const icdFuse = new Fuse(normalizedIcdRows, {
-        keys: ['value', 'icdCode.name', 'icdCode.title'], 
-        threshold: 0.3, 
+        keys: ['value', 'icdCodes.name', 'icdCodes.title'], 
+        threshold: 0.2, 
         ignoreLocation: true, 
         isCaseSensitive: false
     });
+
 
     const searchTerms = [];
     if (namasteMatch.englishName) searchTerms.push(namasteMatch.englishName);
@@ -137,6 +141,7 @@ export const searchByEnglish = async(englishQuery) => {
     icdResults = icdResults.filter(
         (v, i, a) => a.findIndex(t => t.id === v.id) === i
     );
+
 
     return {
         query: englishQuery,
@@ -253,6 +258,7 @@ export const searchByEnglish = async(englishQuery) => {
 // }
 
 // utils/icdService.js
+
 export const storeIcdMmsItem = async (Name, client_id, client_secret, tokenEndpoint) => {
   const token = await getToken(client_id, client_secret, tokenEndpoint);
   const entity = await searchEntity(Name, token);
@@ -315,6 +321,7 @@ export const storeIcdMmsItem = async (Name, client_id, client_secret, tokenEndpo
 };
 
 
+// sync the mms and tm2 code in one 
 export const syncMappings = async(englishName, sanskritName, client_id, client_secret, tokenEndpoint) => {
   try{
     
@@ -398,8 +405,26 @@ export const syncMappings = async(englishName, sanskritName, client_id, client_s
 
   }
   catch(e){
-    console.log("Error while sync mappings", e); 
+    console.error("Error while sync mappings", e); 
   }
+}
+
+// fetches the child the with urls 
+export const fetchEntityCode = async(id, token) => {
+  const url = `https://id.who.int/icd/entity/${id}`
+
+
+  const res = await axios.get(url, {
+    headers: {
+      Authorization: `Bearer ${token}`, 
+      Accept: "application/json+foundation", 
+      "Accept-Language": "en", 
+      "API-Version": "v2"
+    }, 
+    httpAgent: agent
+  });
+    
+  return res.data
 }
 
 

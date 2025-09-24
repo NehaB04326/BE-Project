@@ -2,7 +2,7 @@ import prisma from "../db/dbconfig.js";
 import dotenv from 'dotenv';
 import xlsx from 'node-xlsx';   
 import Fuse from "fuse.js";
-import { fetchLinearizationsForMMS, getToken, searchByEnglish, searchEntity, syncMappings } from "../helpers/service.js";
+import { fetchEntityCode, fetchLinearizationsForMMS, getToken, searchByEnglish, searchEntity, syncMappings } from "../helpers/service.js";
 import { title } from "process";
 dotenv.config();
 
@@ -76,7 +76,7 @@ export const searchAndStoreIcdItems = async(req, res) => {
                                     connect: { id: icdCodeId }
                                 }
                             }
-                        });
+                        });     
                     }
                 }
             }
@@ -185,6 +185,30 @@ export const getBothData = async(req, res) => {
     }
 }
 
+export const getDataByName = async(req, res) => {
+    
+    const { title } = req.params; 
+
+    if(!title){
+        return res.status(400).json({message: 'Name not found!'})
+    }
+
+    try{
+
+        const icdData = await prisma.icdCodes.findFirst({
+            where: {
+                title: title
+            }
+        })
+
+        return res.status(200).json(icdData, {message: 'data found successfully!'})
+
+    }
+    catch(e){
+        return res.status(500).json({error: e.message, message: 'Internal server Error'}); 
+    }
+}
+
 // get the complete coding data mms, tm2 and namaste
 export const getBothDataMMs = async(req, res) => {
     try{
@@ -195,6 +219,98 @@ export const getBothDataMMs = async(req, res) => {
     }
     catch(e){
         return res.status(500).json({error: e.message, message: "Internal server Error"})
+    }
+}
+
+// loop on the disorder category for gettting details directly
+export const getDetialsCodeForDisorders = async(req, res) => {
+    
+    const { code } = req.params;
+    
+    if(!code){
+        return res.status(400).json({message: 'code not found!'})
+    }
+
+    try{
+        const token = await getToken(client_id, client_secret, tokenEndpoint);
+
+        const fetchData = await fetchEntityCode(code, token);        
+        const newItems = fetchData?.child; 
+
+        const items = []
+        for(let i = 0; i<newItems.length; i++){
+            const item = newItems[i].split("/").pop();
+            
+            const fetchData = await fetchLinearizationsForMMS(item, token);   
+            if(!fetchData) continue;
+
+            const typeMatch = fetchData.title?.["@value"].match(/\((.*?)\)/); 
+            const typeValue = typeMatch ? typeMatch[1] : null; 
+      
+            if(typeValue === "TM2"){
+                
+                let MMSResponse = {
+                    name: fetchData.title?.["@value"], 
+                    code: fetchData.code || null, 
+                    title: fetchData.title?.["@value"] || null, 
+                    description: fetchData.indexTerm || null
+                }
+        
+                items.push(MMSResponse);
+        
+                if(fetchData && fetchData.indexTerm){
+                    const createdMMsCode = await prisma.icdCodes.upsert({
+                    where: {
+                        code: fetchData.code
+                    }, 
+                    update: {
+                        name: fetchData.title?.["@value"], 
+                        title: fetchData.title?.["@value"] || null, 
+                        type: "TM2"
+                    }, 
+                    create: {
+                        name: fetchData.title?.["@value"], 
+                        title: fetchData.title?.["@value"] || null, 
+                        code: fetchData.code, 
+                        type: "TM2"
+                    }
+                    }); 
+        
+                    const icdCodeId = createdMMsCode.id; 
+        
+                    // 🔹 Collect all indexTerm data
+                    const indexTermsData = fetchData.indexTerm
+                    .map((item) => {
+                        const labelValue = item.label?.["@value"] || null;
+                        const labelLanguage = item.label?.["@language"] || "en";
+                        const foundationRef = item.foundationReference || null;
+        
+                        if (!labelValue) return null;
+        
+                        return {
+                        language: labelLanguage,
+                        value: labelValue,
+                        foundationReference: foundationRef,
+                        icdCodeId: icdCodeId, // 🔹 direct FK instead of connect
+                        };
+                    })
+                    .filter(Boolean);
+        
+                    // 🔹 Insert all at once, skip duplicates
+                    if (indexTermsData.length > 0) {
+                        await prisma.indexTerms.createMany({
+                            data: indexTermsData,
+                            skipDuplicates: true,
+                        });
+                    }  
+                }
+            }
+        }
+
+        return res.status(200).json(items, {message: 'details has been stored successfully!'})
+    }
+    catch(e){
+        return res.status(500).json({error: e.message, message: 'Internal server Error'})
     }
 }
 
