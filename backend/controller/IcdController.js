@@ -212,10 +212,27 @@ export const getDataByName = async(req, res) => {
 // get the complete coding data mms, tm2 and namaste
 export const getBothDataMMs = async(req, res) => {
     try{
-        const { englishName, sanskritName }  = req.body;
+        const { data }  = req.body;
 
-        const newData = await syncMappings(englishName, sanskritName);
-        return res.status(200).json(newData);
+        if(!data){
+            return res.status(400).json({message: 'data not found!'}); 
+        }
+
+        const getNamasteData = await prisma.namasteCodes.findFirst({
+            where: {
+                englishName: data
+            }
+        })
+
+        const englishName = getNamasteData.englishName; 
+        const sankritName = getNamasteData.sanskritName; 
+
+        if(!englishName && !sankritName){
+            return res.status(400).json({message: 'englishName and sanskritName not found'})
+        }
+
+        const newData = await syncMappings(englishName, sankritName);
+        return res.status(200).json(newData, {message: 'mapping data found successfully!'});
     }
     catch(e){
         return res.status(500).json({error: e.message, message: "Internal server Error"})

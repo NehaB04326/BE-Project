@@ -390,18 +390,28 @@ export const syncMappings = async(englishName, sanskritName, client_id, client_s
         : null,
     };
 
-    // Save mappings in DB (optional)
-    await prisma.iCDMapping.create({
-      data: {
-        englishName: englishName || "",
-        sanskritName: sanskritName || "",
-        mmsCode: result.mms?.code || null,
-        mmsTitle: result.mms?.title || null,
-        tm2Code: result.tm2?.code || null,
-        tm2Title: result.tm2?.title || null,
-      },
-    });
+    // Build DB insert object dynamically to skip nulls
+    const dataToInsert = {
+      englishName: englishName || "",
+      sanskritName: sanskritName || "",
+    };
 
+    if (result.mms) {
+      dataToInsert.mmsCode = result.mms.code;
+      dataToInsert.mmsTitle = result.mms.title;
+    }
+
+    if (result.tm2) {
+      dataToInsert.tm2Code = result.tm2.code;
+      dataToInsert.tm2Title = result.tm2.title;
+    }
+
+    // Save mapping only if there’s at least one code
+    if (result.mms && result.tm2) {
+      await prisma.iCDMapping.create({ data: dataToInsert });
+    }
+
+    return result; 
 
   }
   catch(e){

@@ -1,107 +1,135 @@
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Source+Sans+Pro:wght@300;400;600;700&display=swap');
+/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
+All colors MUST be HSL.
+*/
 
 @layer base {
-  html {
-    font-feature-settings: 'cv11', 'ss01';
-    font-variation-settings: 'opsz' 32;
-    line-height: 1.5;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+  :root {
+    /* Healthcare-focused color palette */
+    --background: 210 20% 98%;
+    --foreground: 210 15% 15%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 210 15% 15%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 210 15% 15%;
+
+    /* Primary: Medical blue */
+    --primary: 210 85% 45%;
+    --primary-foreground: 0 0% 100%;
+    --primary-hover: 210 85% 40%;
+
+    /* Secondary: Trust green */
+    --secondary: 150 60% 50%;
+    --secondary-foreground: 0 0% 100%;
+    --secondary-hover: 150 60% 45%;
+
+    /* Muted: Soft grays */
+    --muted: 210 20% 95%;
+    --muted-foreground: 210 15% 60%;
+
+    /* Accent: Healthcare teal */
+    --accent: 180 70% 45%;
+    --accent-foreground: 0 0% 100%;
+
+    /* Status colors */
+    --success: 120 60% 50%;
+    --success-foreground: 0 0% 100%;
+    
+    --warning: 45 100% 60%;
+    --warning-foreground: 0 0% 15%;
+    
+    --destructive: 0 75% 55%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 210 30% 88%;
+    --input: 210 30% 88%;
+    --ring: 210 85% 45%;
+
+    --radius: 0.75rem;
+
+    /* Gradients */
+    --gradient-primary: linear-gradient(135deg, hsl(210, 85%, 45%), hsl(180, 70%, 45%));
+    --gradient-hero: linear-gradient(135deg, hsl(210, 85%, 45%) 0%, hsl(180, 70%, 45%) 100%);
+    
+    /* Shadows */
+    --shadow-card: 0 4px 6px -1px hsl(210 15% 15% / 0.1);
+    --shadow-elevated: 0 10px 25px -3px hsl(210 15% 15% / 0.1);
+
+    --sidebar-background: 210 20% 98%;
+    --sidebar-foreground: 210 15% 25%;
+    --sidebar-primary: 210 85% 45%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 210 20% 95%;
+    --sidebar-accent-foreground: 210 15% 25%;
+    --sidebar-border: 210 30% 88%;
+    --sidebar-ring: 210 85% 45%;
+  }
+
+  .dark {
+    --background: 210 20% 8%;
+    --foreground: 210 20% 95%;
+
+    --card: 210 20% 10%;
+    --card-foreground: 210 20% 95%;
+
+    --popover: 210 20% 10%;
+    --popover-foreground: 210 20% 95%;
+
+    --primary: 210 85% 55%;
+    --primary-foreground: 210 20% 8%;
+    --primary-hover: 210 85% 60%;
+
+    --secondary: 150 60% 55%;
+    --secondary-foreground: 210 20% 8%;
+    --secondary-hover: 150 60% 60%;
+
+    --muted: 210 20% 15%;
+    --muted-foreground: 210 20% 70%;
+
+    --accent: 180 70% 55%;
+    --accent-foreground: 210 20% 8%;
+
+    --success: 120 60% 55%;
+    --success-foreground: 210 20% 8%;
+    
+    --warning: 45 100% 65%;
+    --warning-foreground: 210 20% 8%;
+    
+    --destructive: 0 75% 60%;
+    --destructive-foreground: 210 20% 95%;
+
+    --border: 210 20% 20%;
+    --input: 210 20% 20%;
+    --ring: 210 85% 55%;
+
+    --gradient-primary: linear-gradient(135deg, hsl(210, 85%, 55%), hsl(180, 70%, 55%));
+    --gradient-hero: linear-gradient(135deg, hsl(210, 85%, 55%) 0%, hsl(180, 70%, 55%) 100%);
+    
+    --shadow-card: 0 4px 6px -1px hsl(210 20% 5% / 0.3);
+    --shadow-elevated: 0 10px 25px -3px hsl(210 20% 5% / 0.3);
+
+    --sidebar-background: 210 20% 8%;
+    --sidebar-foreground: 210 20% 85%;
+    --sidebar-primary: 210 85% 55%;
+    --sidebar-primary-foreground: 210 20% 8%;
+    --sidebar-accent: 210 20% 15%;
+    --sidebar-accent-foreground: 210 20% 85%;
+    --sidebar-border: 210 20% 20%;
+    --sidebar-ring: 210 85% 55%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
   }
 
   body {
-    @apply text-gray-900 bg-gray-50 font-sans;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    @apply bg-background text-foreground;
   }
-
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Source Sans Pro', system-ui, sans-serif;
-    line-height: 1.2;
-    font-weight: 600;
-  }
-
-  .font-medical {
-    font-family: 'Source Sans Pro', system-ui, sans-serif;
-  }
-}
-
-@layer components {
-  .shadow-clinical {
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1),
-                0 1px 2px 0 rgba(0, 0, 0, 0.06);
-  }
-
-  .shadow-clinical-lg {
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1),
-                0 4px 6px -2px rgba(0, 0, 0, 0.05);
-  }
-
-  .clinical-card {
-    @apply bg-white rounded-lg border border-gray-200 shadow-clinical;
-  }
-}
-
-::-webkit-scrollbar {
-  width: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: #f3f4f6; 
-}
-
-::-webkit-scrollbar-thumb {
-  background: #d1d5db; 
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #9ca3af; 
-}
-
-#root {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
-  text-align: center;
-}
-
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: filter 300ms;
-}
-.logo:hover {
-  filter: drop-shadow(0 0 2em #646cffaa);
-}
-.logo.react:hover {
-  filter: drop-shadow(0 0 2em #61dafbaa);
-}
-
-@keyframes logo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  a:nth-of-type(2) .logo {
-    animation: logo-spin infinite 20s linear;
-  }
-}
-
-.card {
-  padding: 2em;
-}
-
-.read-the-docs {
-  color: #888;
 }
