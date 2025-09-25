@@ -12,6 +12,7 @@ export const uploadFile = async(req, res) => {
         const workSheets = xlsx.parse(req.file.path);
         const rows = workSheets[0].data; 
 
+        let processed = 0;
         for(let i = 1; i<rows.length; i++){
             const row = rows[i]; 
 
@@ -39,9 +40,15 @@ export const uploadFile = async(req, res) => {
                     synonyms: tamil_name ? String(tamil_name).trim() : null,
                 }, 
             }); 
+
+            processed++
         }
 
-        return res.status(200).json({message: "Namaste codes uploaded successfully!"})
+        return res.status(200).json({
+            message: 'Namaste codes uploaded successfully', 
+            recordsProcessed: processed, 
+            status: "Completed"
+        }); 
 
     }
     catch(e){

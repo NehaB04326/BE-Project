@@ -91,7 +91,7 @@ const Index = () => {
               asChild 
               variant="outline" 
               size="lg"
-              className="border-white text-white hover:bg-white/10"
+              className="border-white text-primary hover:bg-white/10"
             >
               <Link to="/upload">Upload Data</Link>
             </Button>

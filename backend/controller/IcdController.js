@@ -331,5 +331,37 @@ export const getDetialsCodeForDisorders = async(req, res) => {
     }
 }
 
+// search for the icdCode from the database; 
+export const IcdData = async(req, res) => {
+    try{
+        const searchTerm = req.query.q; 
+
+        if(!searchTerm){
+            res.status(400).json({message: 'search term not found!'})
+        }
+
+        const icdData = await prisma.icdCodes.findFirst({
+            where: {
+                OR: [
+                    {code: {equals: searchTerm}, mode: 'insensitive'}, 
+                    {title: {contains: searchTerm, mode: "insensitive"}}
+                ]
+            }
+        }); 
+
+        console.log(icdData)
+
+        res.status(200).json({
+            message: 'data found successfully', 
+            data: icdData
+        }); 
+    }
+    catch(e){
+        res.status(500).json({
+            error: e.message, 
+            message: 'Internal server Error'
+        }); 
+    }
+}
 
 

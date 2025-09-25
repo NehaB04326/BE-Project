@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 // Base API configuration
-const API_BASE_URL = 'http://localhost:5000/api'; // Adjust this to your backend URL
+const API_BASE_URL = 'http://localhost:3002/api'; // Adjust this to your backend URL
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -9,6 +9,8 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
 });
+
+console.log(api)
 
 // API response types
 export interface SearchResult {
@@ -46,7 +48,7 @@ export interface ConsentResponse {
 // Search ICD-11 codes
 export const searchICD = async (query: string): Promise<SearchResult[]> => {
   try {
-    const response = await api.get(`/icd/search?q=${encodeURIComponent(query)}`);
+    const response = await api.get(`/icd/search?q=${encodeURIComponent(query)}`); 
     return response.data.results || [];
   } catch (error) {
     console.error('Error searching ICD codes:', error);
@@ -71,11 +73,12 @@ export const uploadCSV = async (file: File): Promise<any> => {
     const formData = new FormData();
     formData.append('file', file);
     
-    const response = await api.post('/namaste/upload', formData, {
+    const response = await api.post(`${API_BASE_URL}/namaste/upload`, formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
     });
+
     return response.data;
   } catch (error) {
     console.error('Error uploading CSV:', error);

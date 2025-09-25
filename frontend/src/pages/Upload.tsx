@@ -19,7 +19,13 @@ const Upload = () => {
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      if (file.type !== 'text/csv' && !file.name.endsWith('.csv')) {
+      const isCSV = file.type === "text/csv" || !file.name.endsWith(".csv"); 
+      const isXLSX = 
+        file.type === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+        file.type === "application/vnd.ms-excel" ||
+        file.name.endsWith(".xlsx");
+
+      if (!isCSV && !isXLSX) {
         toast({
           title: "Invalid File Type",
           description: "Please select a CSV file.",
@@ -75,14 +81,20 @@ const Upload = () => {
     const files = e.dataTransfer.files;
     if (files.length > 0) {
       const file = files[0];
-      if (file.type === 'text/csv' || file.name.endsWith('.csv')) {
+      const isCSV = file.type === "text/csv" || file.name.endsWith(".csv");
+      const isXLSX =
+        file.type === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+        file.type === "application/vnd.ms-excel" ||
+        file.name.endsWith(".xlsx");
+
+      if (isCSV || isXLSX) {
         setSelectedFile(file);
         setUploadResult(null);
         setUploadError(null);
       } else {
         toast({
-          title: "Invalid File Type",
-          description: "Please select a CSV file.",
+          title: "Invalid File Type", 
+          description: "Please select a CSV or XLSX file.",
           variant: "destructive",
         });
       }
@@ -135,7 +147,7 @@ const Upload = () => {
                 <div>
                   <h4 className="font-medium mb-2">Required Format:</h4>
                   <ul className="space-y-1 text-muted-foreground">
-                    <li>• CSV file format (.csv)</li>
+                    <li>• CSV or XLSX file format (.csv, .xlsx)</li>
                     <li>• Headers: code, display, system</li>
                     <li>• UTF-8 encoding</li>
                     <li>• Maximum file size: 50MB</li>
@@ -165,7 +177,7 @@ const Upload = () => {
                 File Upload
               </CardTitle>
               <CardDescription>
-                Select or drag and drop your NAMASTE CSV file
+                Select or drag and drop your NAMASTE CSV/XLSX file
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -179,7 +191,7 @@ const Upload = () => {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".csv"
+                  accept=".csv, .xlsx"
                   onChange={handleFileSelect}
                   className="hidden"
                 />
@@ -190,7 +202,7 @@ const Upload = () => {
                 <p className="text-muted-foreground">
                   {selectedFile 
                     ? `File size: ${(selectedFile.size / 1024).toFixed(1)} KB`
-                    : 'CSV files up to 50MB'
+                    : 'CSV or XLSX files up to 50MB'
                   }
                 </p>
               </div>
