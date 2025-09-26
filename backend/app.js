@@ -13,4 +13,6 @@ app.use(cors());
 app.use('/api', IcdRouter); 
 app.use('/api', NamasteRouter); 
 
-app.listen(process.env.PORT);
+app.listen(process.env.PORT, () => {
+    console.log(process.env.PORT)
+});

@@ -80,10 +80,10 @@ export const searchByEnglish = async(englishQuery) => {
     })); 
 
     const namasteFuse = new Fuse(normalizedNamasteRows, {
-        keys: ['englishName', "sanskritName"], 
-        threshold: 0.3,
-        ignoreLocation: true,
-        isCaseSensitive: false
+      keys: ['englishName', "sanskritName"], 
+      threshold: 0.3,
+      ignoreLocation: true,
+      isCaseSensitive: false
     }); 
 
 
@@ -150,112 +150,8 @@ export const searchByEnglish = async(englishQuery) => {
     };   
 }
 
-// export const syncMappings = async(englishName) =>  {
-//   const namasteRows = await prisma.namasteCodes.findMany(); 
 
-//   const normalizedNamasteRows = namasteRows.map(n => ({
-//       ...n, 
-//       englishName: n.englishName ? n.englishName.toLowerCase().trim() : "", 
-//       sanskritName: n.sanskritName ? n.sanskritName.toLowerCase().trim(): ""
-//   }))
 
-//   const namasteFuse = new Fuse(normalizedNamasteRows, {
-//       keys: ["englishName"], 
-//       threshold: 0.3, 
-//       ignoreLocation: true,
-//       isCaseSensitive: false
-//   }); 
-
-//   const namasteMatch = namasteFuse.search(englishName.toLowerCase().trim())?.[0]?.item; 
-
-//   if(!namasteMatch){
-//     return res.status(400).json({message: 'No matching namaste recored found'}); 
-//   }
-
-//   // 2️⃣ Fetch all ICD index terms (with icdCodes relation)
-//   const icdRows = await prisma.indexTerms.findMany({
-//     include: {
-//       icdCode: true,
-//     },
-//   });
-  
-//   // Normalize ICD terms
-//   const normalizedIcdRows = icdRows.map((row) => ({
-//     ...row,
-//     value: row.value ? row.value.toLowerCase().trim() : "",
-//     icdCode: row.icdCode
-//       ? {
-//           ...row.icdCode,
-//           name: row.icdCode.name ? row.icdCode.name.toLowerCase().trim() : "",
-//           title: row.icdCode.title ? row.icdCode.title.toLowerCase().trim() : "",
-//           code: row.icdCode.code || "",
-//           type: row.icdCode.type || "",
-//         }
-//       : { name: "", title: "", code: "", type: "" },
-//   }));
-  
-//   // Fuse search engine
-//   const icdFuse = new Fuse(normalizedIcdRows, {
-//     keys: ["value", "icdCode.name", "icdCode.title"],
-//     threshold: 0.3,
-//     ignoreLocation: true,
-//     isCaseSensitive: false,
-//   });
-  
-//   const searchTerms = [namasteMatch.englishName, namasteMatch.sanskritName].filter(Boolean);
-//   let mmsCode = null;
-//   let tm2Code = null;
-
-//   for (const term of searchTerms) {
-//     const matches = icdFuse.search(term);
-//     for (const m of matches) {
-//       const icd = m.item.icdCode;
-//       if (icd.type === "MMS" && !mmsCode) mmsCode = icd;
-//       if (icd.type === "TM2" && !tm2Code) tm2Code = icd;
-//     }
-//   }
-
-//   // 5️⃣ Optionally store mapping in DB
-//   const storeMapping = async (icd, type) => {
-//     if (!icd) return;
-//     await prisma.mapping.upsert({
-//       where: {
-//         icdCodeId_namasteCodeId: {
-//           icdCodeId: icd.id,
-//           namasteCodeId: namasteMatch.id,
-//         },
-//       },
-//       update: {
-//         icdCodeValue: icd.code,
-//         icdType: type,
-//         namasteCodeVal: namasteMatch.code,
-//       },
-//       create: {
-//         icdCodeId: icd.id,
-//         namasteCodeId: namasteMatch.id,
-//         icdCodeValue: icd.code,
-//         icdType: type,
-//         namasteCodeVal: namasteMatch.code,
-//       },
-//     });
-//   };
-
-//   await storeMapping(mmsCode, "MMS");
-//   await storeMapping(tm2Code, "TM2");
-
-//   // 6️⃣ Return full result
-//   return {
-//     query: englishName,
-//     namaste: {
-//       code: namasteMatch.code,
-//       englishName: namasteMatch.englishName,
-//       sanskritName: namasteMatch.sanskritName,
-//       synonyms: namasteMatch.synonyms || null,
-//     },
-//     mms: mmsCode ? { code: mmsCode.code, title: mmsCode.title } : null,
-//     tm2: tm2Code ? { code: tm2Code.code, title: tm2Code.title } : null,
-//   };  
-// }
 
 // utils/icdService.js
 

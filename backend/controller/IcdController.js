@@ -342,14 +342,12 @@ export const IcdData = async(req, res) => {
 
         const icdData = await prisma.icdCodes.findFirst({
             where: {
-                OR: [
-                    {code: {equals: searchTerm}, mode: 'insensitive'}, 
-                    {title: {contains: searchTerm, mode: "insensitive"}}
-                ]
+              OR: [
+                { code: { equals: searchTerm} }, 
+                { title: { contains: searchTerm} }
+              ]
             }
         }); 
-
-        console.log(icdData)
 
         res.status(200).json({
             message: 'data found successfully', 

@@ -10,8 +10,6 @@ const api = axios.create({
   },
 });
 
-console.log(api)
-
 // API response types
 export interface SearchResult {
   id: string;
@@ -48,7 +46,8 @@ export interface ConsentResponse {
 // Search ICD-11 codes
 export const searchICD = async (query: string): Promise<SearchResult[]> => {
   try {
-    const response = await api.get(`/icd/search?q=${encodeURIComponent(query)}`); 
+    const response = await api.get(`/icd/search?q=${encodeURIComponent(query)}`);  
+    console.log(response); 
     return response.data.results || [];
   } catch (error) {
     console.error('Error searching ICD codes:', error);
