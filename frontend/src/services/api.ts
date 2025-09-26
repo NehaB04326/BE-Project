@@ -12,10 +12,13 @@ const api = axios.create({
 
 // API response types
 export interface SearchResult {
-  id: string;
+  id?: string;
   code: string;
-  display: string;
-  system?: string;
+  title: string;
+  type: string;
+  synonyms: string[]; 
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface TranslationResult {
@@ -46,9 +49,14 @@ export interface ConsentResponse {
 // Search ICD-11 codes
 export const searchICD = async (query: string): Promise<SearchResult[]> => {
   try {
-    const response = await api.get(`/icd/search?q=${encodeURIComponent(query)}`);  
-    console.log(response); 
-    return response.data.results || [];
+    const response = await api.get(`/icd/search?q=${encodeURIComponent(query)}`);
+
+    const rawData = response.data?.data; 
+
+    //Normalize -> if object, wrap in array; if array, use it; else[]
+    const results = Array.isArray(rawData) ? rawData : rawData ? [rawData] : [];
+
+    return results ;
   } catch (error) {
     console.error('Error searching ICD codes:', error);
     throw error;

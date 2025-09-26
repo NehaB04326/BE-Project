@@ -334,24 +334,72 @@ export const getDetialsCodeForDisorders = async(req, res) => {
 // search for the icdCode from the database; 
 export const IcdData = async(req, res) => {
     try{
-        const searchTerm = req.query.q; 
+        const searchTerm = req.query.q;
 
         if(!searchTerm){
             res.status(400).json({message: 'search term not found!'})
         }
-
-        const icdData = await prisma.icdCodes.findFirst({
-            where: {
-              OR: [
-                { code: { equals: searchTerm} }, 
-                { title: { contains: searchTerm} }
-              ]
+        
+        const icdRows = await prisma.icdCodes.findMany({
+            include: {
+                indexTerm: true
             }
         }); 
 
+        // const normalizedIcdRows = icdRows.map(row => ({
+        //     ...row, 
+        //     value: row.value ? row.value.toLowerCase().trim(): "", 
+        //     icdCode: row.icdCode ? {
+        //         ...row.icdCode, 
+        //         name: row.icdCode.name ? row.icdCode.name.toLowerCase().trim() : '', 
+        //         title: row.icdCode.code || '', 
+        //         code: row.icdCode.code || '', 
+        //         type: row.icdCode.type || ''
+        //     }
+        //     : { name: '', title: '', code: '', type: '' }
+        // }));
+
+        const normalizedIcdRows = icdRows.map(row => ({
+            ...row, 
+            title: row.title ? row.title.toLowerCase().trim() : "", 
+            code: row.code ? row.code : ''
+        }))
+        
+        const icdFuse = new Fuse(normalizedIcdRows, {
+            keys: ['code', 'title'], 
+            threshold: 0.6, 
+            ignoreLocation: true, 
+            isCaseSensitive: false
+        });
+
+        const search = icdFuse.search(searchTerm.toLowerCase().trim());
+
+        let searchArr = []
+        
+        for(let i = 0; i<search.length; i++){
+            // searchArr.push(search?.[i]?.item);
+            let element = search?.[i]?.item;
+
+            let searchObj = {
+                code: element?.code, 
+                title: element?.title, 
+                type: element?.type, 
+                synonyms: element?.indexTerm?.map(e => e.value) 
+            }; 
+
+            searchArr.push(searchObj)
+        }
+
+        // console.log(searchArr)
+        
+
+        if(!search){
+            return res.json({message: "No matching found"}); 
+        } 
+
         res.status(200).json({
             message: 'data found successfully', 
-            data: icdData
+            data: searchArr
         }); 
     }
     catch(e){

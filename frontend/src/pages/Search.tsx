@@ -11,6 +11,7 @@ import { searchICD, expandValueset, SearchResult } from '@/services/api';
 import { Search as SearchIcon, Database, AlertCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
+
 const Search = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [icdResults, setIcdResults] = useState<SearchResult[]>([]);
@@ -31,6 +32,9 @@ const Search = () => {
 
     setIsLoading(true);
     try {
+
+      let results: SearchResult[] = [] 
+
       if (activeTab === 'icd') {
         const results = await searchICD(searchQuery);
         setIcdResults(results);
@@ -83,24 +87,33 @@ const Search = () => {
         <TableHeader>
           <TableRow>
             <TableHead>Code</TableHead>
-            <TableHead>Display Name</TableHead>
-            <TableHead>System</TableHead>
+            <TableHead>Title</TableHead>
+            <TableHead>Type</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {results.map((result, index) => (
             <TableRow key={result.id || index}>
-              <TableCell>
+              <TableCell className='whitespace-normal'>
                 <Badge variant="outline" className="font-mono">
                   {result.code}
                 </Badge>
               </TableCell>
-              <TableCell className="font-medium">{result.display}</TableCell>
-              <TableCell>
-                <Badge variant="secondary">
-                  {result.system || type.toUpperCase()}
-                </Badge>
-              </TableCell>
+              <TableCell className="whitespace-normal">
+              <p className="font-bold mb-1 text-xl">{result.title}</p>
+              {result.synonyms && result.synonyms.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {result.synonyms.map((syn, i) => (
+                    <Badge key={i} variant="secondary" className="text-sm">
+                      {syn}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </TableCell>
+            <TableCell className="whitespace-normal">
+              <Badge variant="secondary">{result.type.toUpperCase()}</Badge>
+            </TableCell>
             </TableRow>
           ))}
         </TableBody>
