@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getBothData, getBothDataMMs, getDataByName, getDetialsCodeForDisorders, IcdData, searchAndStoreIcdItems, searchAndStoreIcdMMsItems } from "../controller/IcdController.js";
+import { getBothData, getBothDataMMs, getDataByName, getDetialsCodeForDisorders, IcdData, searchAndStoreIcdItems, searchAndStoreIcdMMsItems} from "../controller/IcdController.js";
 import { uptime } from "process";
 const router = Router(); 
 
@@ -8,7 +8,7 @@ router.get('/health', function(req, res){
     return res.json({status: 'ok', uptime: uptime()})
 });
 router.post('/get_icd_tm2/:Name', searchAndStoreIcdItems); 
-router.post('/get_both_data', getBothData);
+router.get('/icd/mapping/search', getBothData);
 router.post('/get_icd_mms/:Name', searchAndStoreIcdMMsItems); 
 router.post('/icd/sync', getBothDataMMs);
 router.get('/icd/get_data/:title', getDataByName); 

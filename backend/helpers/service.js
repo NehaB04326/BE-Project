@@ -68,89 +68,30 @@ export const fetchLinearizationsForMMS = async(entityId, token) => {
     }
 }
 
-// the middleware for connecting the namaste and the icd-11 codes 
-export const searchByEnglish = async(englishQuery) => {
 
-    const namasteRows = await prisma.namasteCodes.findMany(); 
+function containsTerm(rawString, searchTerm) {
+  // Return early for invalid inputs
+  if (!rawString || typeof rawString !== 'string' || !searchTerm || typeof searchTerm !== 'string') {
+    return false;
+  }
 
-    const normalizedNamasteRows = namasteRows.map(n => ({
-        ...n, 
-        englishName: n.englishName ? n.englishName.toLowerCase().trim(): '', 
-        sanskritName: n.sanskritName ? n.sanskritName.toLowerCase().trim(): ''
-    })); 
+  // 1. Parse the string into a clean array of all terms (lowercase)
+  const allTerms = rawString
+    .split(/\s*\([a-z0-9]+\)\s*/) // Split by markers like (a), (b), etc.
+    .filter(Boolean) // Remove any empty strings
+    .map(s => s.trim().toLowerCase()); // Clean and standardize each term
 
-    const namasteFuse = new Fuse(normalizedNamasteRows, {
-      keys: ['englishName', "sanskritName"], 
-      threshold: 0.3,
-      ignoreLocation: true,
-      isCaseSensitive: false
-    }); 
-
-
-    const namasteMatch = namasteFuse.search(englishQuery.toLowerCase().trim())?.[0]?.item; 
-
-    if(!namasteMatch){
-      return "No matching found";  
-    }
-
-    const icdRows = await prisma.indexTerms.findMany({
-        include: {
-            icdCode: true
-        }
-    });
-    
-
-    const normalizedIcdRows = icdRows.map(row => ({
-        ...row, 
-        value: row.value ? row.value.toLowerCase().trim(): "", 
-        icdCode: row.icdCode ? {
-            ...row.icdCode, 
-            name: row.icdCode.name ? row.icdCode.name.toLowerCase().trim() : '', 
-            title: row.icdCode.code || '', 
-            code: row.icdCode.code || '', 
-            type: row.icdCode.type || ''
-        }
-        : { name: '', title: '', code: '', type: '' }
-    }));
-    
-    const icdFuse = new Fuse(normalizedIcdRows, {
-        keys: ['value', 'icdCodes.name', 'icdCodes.title'], 
-        threshold: 0.2, 
-        ignoreLocation: true, 
-        isCaseSensitive: false
-    });
-
-
-    const searchTerms = [];
-    if (namasteMatch.englishName) searchTerms.push(namasteMatch.englishName);
-    if (namasteMatch.sanskritName) searchTerms.push(namasteMatch.sanskritName);
-
-    let icdResults = [];
-    for (const term of searchTerms) {
-        if (!term) continue;
-        const results = icdFuse.search(term).map(r => ({
-            id: r.item.id,
-            value: r.item.value,
-            language: r.item.language || 'en',
-            foundationReference: r.item.foundationReference || null,
-            icdCode: r.item.icdCode || null
-        }));
-        icdResults = [...icdResults, ...results];
-    }
-
-    icdResults = icdResults.filter(
-        (v, i, a) => a.findIndex(t => t.id === v.id) === i
-    );
-
-
-    return {
-        query: englishQuery,
-        namaste: namasteMatch,
-        icd11: icdResults
-    };   
+  // 2. Clean the search term and check if the array includes it
+  const normalizedSearchTerm = searchTerm.trim().toLowerCase();
+  return allTerms.includes(normalizedSearchTerm);
 }
 
 
+// the middleware for connecting the namaste and the icd-11 codes 
+// export const searchNamasteToIcd = async (query) => {
+  
+
+// };
 
 
 // utils/icdService.js

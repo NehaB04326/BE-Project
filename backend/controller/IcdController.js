@@ -2,8 +2,8 @@ import prisma from "../db/dbconfig.js";
 import dotenv from 'dotenv';
 import xlsx from 'node-xlsx';   
 import Fuse from "fuse.js";
-import { fetchEntityCode, fetchLinearizationsForMMS, getToken, searchByEnglish, searchEntity, syncMappings } from "../helpers/service.js";
-import { title } from "process";
+import { fetchEntityCode, fetchLinearizationsForMMS, getToken, searchEntity, syncMappings } from "../helpers/service.js";
+import axios from "axios";
 dotenv.config();
 
 
@@ -173,17 +173,158 @@ export const searchAndStoreIcdMMsItems = async(req, res) => {
 }
 
 // get dual coding data
-export const getBothData = async(req, res) => {
-    try{
-        const { data } = req.body; 
-        const newdata = await searchByEnglish(data)
-        
-        return res.status(200).json(newdata);
+export const getBothData = async (req, res) => {
+    try {
+        const query = req.query.q;
+        if (!query) return res.status(400).json({ message: 'Query not found!' });
+
+        const queryLower = query.toLowerCase().trim();
+
+        // 1. Fetch all Namaste and ICD rows
+        const namasteRows = await prisma.namasteCodes.findMany();
+        const icdRows = await prisma.icdCodes.findMany({ include: { indexTerm: true } });
+
+        // Normalize ICD rows for searching
+        const normalizeIcdRows = icdRows.map(row => ({
+            ...row,
+            title: row.title ? row.title.toLowerCase().trim() : '',
+            code: row.code ? row.code.toLowerCase().trim() : '',
+            name: row.name ? row.name.toLowerCase().trim() : '',
+            synonyms: row.synonyms ? row.synonyms.split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim().toLowerCase()) : [],
+            indexTerms: row.indexTerm ? row.indexTerm.map(e => e.value.toLowerCase().trim()) : [],
+        }));
+
+        const findExactIcdMatch = (englishName, sanskritName) => {
+            const englishLower = englishName?.toLowerCase().trim();
+            const sanskritLower = sanskritName?.toLowerCase().trim();
+
+            const match = normalizeIcdRows.find(row =>
+                (row.title && row.title === englishLower) ||
+                (row.name && row.name === englishLower) ||
+                containsTerm(row.synonyms.join(' '), englishLower) ||
+                containsTerm(row.synonyms.join(' '), sanskritLower) ||
+                row.indexTerms.some(e => e === englishLower || e === sanskritLower)
+            );
+
+            if (match) match.similarity = 1; // exact match score
+            return match;
+        };
+
+        const buildResponse = (namasteObj, icdObj) => {
+            const synonyms = icdObj.synonyms ? icdObj.synonyms.slice(0, 5) : [];
+            const indexTerms = icdObj.indexTerms ? icdObj.indexTerms.slice(0, 5) : [];
+
+            return {
+                namasteCode: namasteObj.code,
+                namasteName: namasteObj.sanskritName,
+                icdCode: icdObj.code,
+                title: icdObj.title,
+                type: icdObj.type,
+                synonyms: [...synonyms, ...indexTerms].slice(0, 5),
+                similarity: icdObj.similarity || null
+            };
+        };
+
+        // 2. Exact match in Namaste
+        const exactNamaste = namasteRows.find(row =>
+            containsTerm(row.code, queryLower) ||
+            containsTerm(row.sanskritName, queryLower) ||
+            containsTerm(row.englishName, queryLower) ||
+            containsTerm(row.synonyms, queryLower)
+        );
+
+        if (exactNamaste) {
+            const icdExact = findExactIcdMatch(exactNamaste.englishName, exactNamaste.sanskritName);
+            if (icdExact) {
+                return res.status(200).json({
+                    message: 'Exact match found',
+                    data: [buildResponse(exactNamaste, icdExact)]
+                });
+            }
+
+            // Fuzzy ICD search if exact not found
+            const icdFuse = new Fuse(normalizeIcdRows, {
+                keys: ['code', 'title', 'name', 'synonyms', 'indexTerms'],
+                threshold: 0.3,
+                ignoreLocation: true,
+                isCaseSensitive: false
+            });
+
+            const fuzzySearch = icdFuse.search(queryLower).slice(0, 1); // first result only
+            if (fuzzySearch.length > 0) {
+                const icdObj = fuzzySearch[0].item;
+                icdObj.similarity = fuzzySearch[0].score ? 1 - fuzzySearch[0].score : null;
+                return res.status(200).json({
+                    message: 'ICD fuzzy match applied',
+                    data: [buildResponse(exactNamaste, icdObj)]
+                });
+            }
+
+            return res.status(404).json({ message: 'ICD mapping not found for Namaste exact match' });
+        }
+
+        // 3. No exact Namaste match → fuzzy search
+        const normalizedNamasteRows = namasteRows.map(row => ({
+            ...row,
+            code: row.code ? row.code.toLowerCase().trim() : '',
+            sanskritName: row.sanskritName ? row.sanskritName.toLowerCase().trim() : '',
+            englishName: row.englishName ? row.englishName.toLowerCase().trim() : '',
+            synonyms: row.synonyms ? row.synonyms.split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim().toLowerCase()) : [],
+        }));
+
+        const namasteFuse = new Fuse(normalizedNamasteRows, {
+            keys: ['code', 'sanskritName', 'englishName', 'synonyms'],
+            threshold: 0.2,
+            ignoreLocation: true,
+            isCaseSensitive: false
+        });
+
+        const namasteFuzzy = namasteFuse.search(queryLower).slice(0, 5);
+
+        const resultData = [];
+        for (const r of namasteFuzzy) {
+            const namasteObj = r.item;
+
+            let icdExact = findExactIcdMatch(namasteObj.englishName, namasteObj.sanskritName);
+            if (!icdExact) {
+                // Fuzzy ICD search
+                const icdFuse = new Fuse(normalizeIcdRows, {
+                    keys: ['code', 'title', 'name', 'synonyms', 'indexTerms'],
+                    threshold: 0.3,
+                    ignoreLocation: true,
+                    isCaseSensitive: false
+                });
+
+                const fuzzySearch = icdFuse.search(queryLower).slice(0, 1);
+                if (fuzzySearch.length > 0) {
+                    icdExact = fuzzySearch[0].item;
+                    icdExact.similarity = fuzzySearch[0].score ? 1 - fuzzySearch[0].score : null;
+                }
+            } else {
+                icdExact.similarity = 1;
+            }
+
+            if (icdExact) {
+                resultData.push(buildResponse(namasteObj, icdExact));
+            }
+        }
+
+        // console.log(resultData)
+
+        if (resultData.length === 0) {
+            return res.status(404).json({ message: 'No matching Namaste or ICD data found' });
+        }
+
+        return res.status(200).json({
+            message: 'Data found successfully',
+            data: resultData
+        });
+
+    } catch (e) {
+        return res.status(500).json({ error: e.message, message: 'Internal server error' });
     }
-    catch(e){
-        return res.status(500).json({error: e.message, message: "Internal server Error"}); 
-    }
-}
+};
+
 
 export const getDataByName = async(req, res) => {
     
@@ -331,83 +472,229 @@ export const getDetialsCodeForDisorders = async(req, res) => {
     }
 }
 
-// search for the icdCode from the database; 
-export const IcdData = async(req, res) => {
-    try{
-        const searchTerm = req.query.q;
+// // search for the icdCode from the database; 
+// export const IcdData = async(req, res) => {
+//     try{
+//         const searchTerm = req.query.q;
 
-        if(!searchTerm){
-            res.status(400).json({message: 'search term not found!'})
-        }
+//         if(!searchTerm){
+//             res.status(400).json({message: 'search term not found!'})
+//         }
         
-        const icdRows = await prisma.icdCodes.findMany({
-            include: {
-                indexTerm: true
-            }
-        }); 
+//         const icdRows = await prisma.icdCodes.findMany({
+//             include: {
+//                 indexTerm: true
+//             }
+//         }); 
 
-        // const normalizedIcdRows = icdRows.map(row => ({
-        //     ...row, 
-        //     value: row.value ? row.value.toLowerCase().trim(): "", 
-        //     icdCode: row.icdCode ? {
-        //         ...row.icdCode, 
-        //         name: row.icdCode.name ? row.icdCode.name.toLowerCase().trim() : '', 
-        //         title: row.icdCode.code || '', 
-        //         code: row.icdCode.code || '', 
-        //         type: row.icdCode.type || ''
-        //     }
-        //     : { name: '', title: '', code: '', type: '' }
-        // }));
+//         const normalizedIcdRows = icdRows.map(row => {
+//             const synonymsRaw = row.synonyms || ""; 
+//             const synonyms = synonymsRaw
+//                 // turn markers like (a), (b), (c) into a separator
+//                 .replace(/\s*\([a-z0-9]+\)\s*/g, '') 
+//                 .split(/[;,|]/)               
+//                 // also split on commas/semicolons if synonyms are separated
+//                 .map(s => s.trim())          
+//                 .filter(Boolean)             
+//                 .map(s => s.toLowerCase());
+            
+//             const indexTerms = row.indexTerm ? row.indexTerm.map((e) => e.value.toLowerCase().trim()): []
+//             return {
+//                 ...row,
+//                 title: row.title ? row.title.toLowerCase().trim() : "",
+//                 code: row.code ? row.code.toLowerCase().trim() : "",
+//                 name: row.name ? row.name.toLowerCase().trim() : "",
+//                 indexTerms,
+//                 synonyms,
+//             }
+//         })
 
-        const normalizedIcdRows = icdRows.map(row => ({
-            ...row, 
-            title: row.title ? row.title.toLowerCase().trim() : "", 
-            code: row.code ? row.code : ''
-        }))
-        
-        const icdFuse = new Fuse(normalizedIcdRows, {
-            keys: ['code', 'title'], 
-            threshold: 0.6, 
-            ignoreLocation: true, 
-            isCaseSensitive: false
-        });
+//         console.log(normalizedIcdRows)
 
-        const search = icdFuse.search(searchTerm.toLowerCase().trim());
-
-        let searchArr = []
-        
-        for(let i = 0; i<search.length; i++){
-            // searchArr.push(search?.[i]?.item);
-            let element = search?.[i]?.item;
-
-            let searchObj = {
-                code: element?.code, 
-                title: element?.title, 
-                type: element?.type, 
-                synonyms: element?.indexTerm?.map(e => e.value) 
-            }; 
-
-            searchArr.push(searchObj)
-        }
-
-        // console.log(searchArr)
         
 
-        if(!search){
-            return res.json({message: "No matching found"}); 
-        } 
+//         const queryLower = searchTerm.toLowerCase().trim(); 
 
-        res.status(200).json({
-            message: 'data found successfully', 
-            data: searchArr
-        }); 
+//         console.log(queryLower)
+
+//         // issue here for the title matching 
+//         const exactMatch = normalizedIcdRows.find(
+//             row =>
+//                 row.code === queryLower ||
+//                 row.title === queryLower ||
+//                 row.name === queryLower ||
+//                 row.indexTerms.includes(queryLower) ||
+//                 row.synonyms.includes(queryLower)
+//         );
+
+//         console.log(exactMatch)
+        
+//         if(exactMatch){
+//             return res.status(200).json({
+//                 message: 'Exact match found',
+//                 data: [{
+//                   code: exactMatch?.code,
+//                   title: exactMatch?.title,
+//                   type: exactMatch?.type,
+//                   synonyms: [...exactMatch.synonyms, ...exactMatch.indexTerms]
+//                 }]
+//             });
+//         }
+
+//         const icdFuse = new Fuse(normalizedIcdRows, {
+//             keys: ['code', 'title', 'synonyms', 'name', 'indexTerms'], 
+//             threshold: 0.3, 
+//             ignoreLocation: true, 
+//             isCaseSensitive: false
+//         });
+
+//         const search = icdFuse.search(queryLower);
+
+//         if (!search || search.length === 0) {
+//             return res.json({ message: "No matching found" });
+//         }
+
+//         const searchArr = search.slice(0, 5).map((result) => {
+//             const element = result.item;
+//             return {
+//               code: element.code,
+//               title: element.title,
+//               type: element.type,
+//               synonyms: [...element.synonyms, ...element.indexTerms],
+//             };
+//         });
+
+//         res.status(200).json({
+//             message: 'data found successfully', 
+//             data: searchArr
+//         }); 
+//     }
+//     catch(e){
+//         res.status(500).json({
+//             error: e.message, 
+//             message: 'Internal server Error'
+//         }); 
+//     }
+// }
+
+
+function containsTerm(rawString, searchTerm) {
+    // Return early for invalid inputs
+    if (!rawString || typeof rawString !== 'string' || !searchTerm || typeof searchTerm !== 'string') {
+      return false;
     }
-    catch(e){
-        res.status(500).json({
-            error: e.message, 
-            message: 'Internal server Error'
-        }); 
-    }
+  
+    // 1. Parse the string into a clean array of all terms (lowercase)
+    const allTerms = rawString
+      .split(/\s*\([a-z0-9]+\)\s*/) // Split by markers like (a), (b), etc.
+      .filter(Boolean) // Remove any empty strings
+      .map(s => s.trim().toLowerCase()); // Clean and standardize each term
+  
+    // 2. Clean the search term and check if the array includes it
+    const normalizedSearchTerm = searchTerm.trim().toLowerCase();
+    return allTerms.includes(normalizedSearchTerm);
 }
+  
+  
+  export const IcdData = async (req, res) => {
+    try {
+      const searchTerm = req.query.q;
+  
+      if (!searchTerm) {
+        return res.status(400).json({ message: 'Search term not found!' });
+      }
+  
+      const icdRows = await prisma.icdCodes.findMany({
+        include: {
+          indexTerm: true
+        }
+      });
+  
+      const queryLower = searchTerm.toLowerCase().trim();
+  
+      // Find an exact match first
+      const exactMatch = icdRows.find(
+        row =>
+          (row.code && row.code.toLowerCase().trim() === queryLower) ||
+          (row.title && row.title.toLowerCase().trim() === queryLower) ||
+          (row.name && row.name.toLowerCase().trim() === queryLower) ||
+          // Use the containsTerm function on the raw synonym string
+          containsTerm(row.synonyms, queryLower) ||
+          (row.indexTerm && row.indexTerm.some(e => e.value.toLowerCase().trim() === queryLower))
+      );
+
+  
+      if (exactMatch) {
+        // Parse the synonyms here only if a match is found
+        const finalSynonyms = exactMatch.synonyms ? containsTerm.toString().split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim()) : [];
+        const finalIndexTerms = exactMatch.indexTerm ? exactMatch.indexTerm.map(e => e.value) : [];
+  
+        return res.status(200).json({
+          message: 'Exact match found',
+          data: [{
+            code: exactMatch.code,
+            title: exactMatch.title,
+            type: exactMatch.type,
+            synonyms: [...finalSynonyms, ...finalIndexTerms]
+          }]
+        });
+      }
+  
+      // If no exact match, proceed to fuzzy search
+      // For fuzzy search, we still need to normalize the data
+      const normalizedIcdRows = icdRows.map(row => {
+        const synonyms = row.synonyms ? row.synonyms.split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim().toLowerCase()) : [];
+        const indexTerms = row.indexTerm ? row.indexTerm.map((e) => e.value.toLowerCase().trim()) : [];
+        return {
+          ...row,
+          title: row.title ? row.title.toLowerCase().trim() : "",
+          code: row.code ? row.code.toLowerCase().trim() : "",
+          name: row.name ? row.name.toLowerCase().trim() : "",
+          indexTerms,
+          synonyms,
+        };
+      });
+  
+      const icdFuse = new Fuse(normalizedIcdRows, {
+        keys: ['code', 'title', 'synonyms', 'name', 'indexTerms'],
+        threshold: 0.3,
+        ignoreLocation: true,
+        isCaseSensitive: false
+      });
+  
+      const search = icdFuse.search(queryLower);
+  
+      if (!search || search.length === 0) {
+        return res.json({ message: "No matching found" });
+      }
+  
+      const searchArr = search.slice(0, 5).map((result) => {
+        const element = result.item;
+        return {
+          code: element.code,
+          title: element.title,
+          type: element.type,
+          synonyms: [...element.synonyms, ...element.indexTerms],
+        };
+      });
+  
+      res.status(200).json({
+        message: 'Data found successfully',
+        data: searchArr
+      });
+    } catch (e) {
+      res.status(500).json({
+        error: e.message,
+        message: 'Internal server Error'
+      });
+    }
+  };
+  
+  
+  
+  
+  
+  
+  
 
 

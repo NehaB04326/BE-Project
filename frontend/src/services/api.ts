@@ -21,13 +21,30 @@ export interface SearchResult {
   updatedAt?: string;
 }
 
+export interface SearchResultNamaste {
+  id?: string, 
+  code: string, 
+  sanskritName: string, 
+  englishName: string, 
+  synonyms: string
+}
+
+// export interface TranslationResult {
+//   namasteCode: string;
+//   icdMappings: {
+//     code: string;
+//     display: string;
+//     confidence: number;
+//   }[];
+// }
+
 export interface TranslationResult {
-  namasteCode: string;
-  icdMappings: {
-    code: string;
-    display: string;
-    confidence: number;
-  }[];
+  NAMASTE_code: string;
+  NAMASTE_text: string;
+  closest_ICD11_code: string;
+  closest_ICD11_name: string;
+  closest_ICD11_synonyms: string[];
+  similarity_score: number;
 }
 
 export interface AuditLog {
@@ -63,6 +80,21 @@ export const searchICD = async (query: string): Promise<SearchResult[]> => {
   }
 };
 
+// Search Namaste codes 
+export const searchNamaste = async(query: string): Promise<SearchResultNamaste[]> => {
+  try{
+    const response = await api.get(`/namaste/search?q=${encodeURIComponent(query)}`)
+    const rawData = response.data?.data; 
+
+    const results = Array.isArray(rawData) ? rawData : rawData ? [rawData] : []; 
+    return results; 
+  }
+  catch(e){
+    console.error('Error searching Namaste codes: ', e); 
+    throw e; 
+  }
+}
+
 // Search NAMASTE valueset
 export const expandValueset = async (query: string): Promise<SearchResult[]> => {
   try {
@@ -94,15 +126,38 @@ export const uploadCSV = async (file: File): Promise<any> => {
 };
 
 // Translate NAMASTE to ICD-11
-export const translateCode = async (namasteCode: string): Promise<TranslationResult> => {
+export const translateCode = async (q: string): Promise<TranslationResult[]> => {
   try {
-    const response = await api.post('/translate', { namasteCode });
-    return response.data;
+    // ✅ Correct endpoint
+    const response = await api.get(`/icd/mapping/search?q=${encodeURIComponent(q)}`); 
+    
+    const rawData = response?.data
+    const resultsArray = Array.isArray(rawData) ? rawData : rawData ? [rawData] : [];
+
+    console.log(resultsArray)
+
+    // ✅ Normalize response
+    const results: TranslationResult[] = resultsArray.flatMap((item: any) =>
+      (item?.data || []).map((d: any) => ({
+        NAMASTE_code: d?.namasteCode || "",
+        NAMASTE_text: d?.namasteName || "",
+        closest_ICD11_code: d?.icdCode || "",
+        closest_ICD11_name: d?.title || "",
+        closest_ICD11_synonyms: d?.synonyms || [],
+        similarity_score: d?.similarity ?? 0,
+      }))
+    );
+
+    const results1 : TranslationResult[] = resultsArray?.[0]?.data?.[0];
+
+    console.log("Translation results:", results1);
+    return results;
   } catch (error) {
-    console.error('Error translating code:', error);
+    console.error("Error translating code:", error);
     throw error;
   }
 };
+
 
 // Submit FHIR Bundle
 export const submitFHIRBundle = async (bundle: any): Promise<any> => {
