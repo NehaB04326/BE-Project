@@ -9,6 +9,7 @@ Instead of trusting the top cosine score, the judge:
 Falls back to the old rule-based logic when the LLM is unavailable.
 """
 
+import re
 from datetime import datetime
 from .state import AgenticConversionState
 from .llm import ask_json
@@ -127,7 +128,15 @@ class AuditorAgent:
         sys = top.get("namaste_system") or state.get("system_detected", "Traditional Medicine")
         lin = self.determine_linearization(top["icd11_name"], top["icd11_code"])
         tier, passed = self._tier(score)
-        justification = llm_summary or self.rule_justification(top["namaste_name"], top["icd11_name"], sys, score, lin)
+        # The small LLM's free-text summary can describe a different candidate than the one the blended
+        # score picked, so explain the chosen pair with its OWN per-candidate reason instead.
+        reason = (verdicts[best].get("reason") or "").strip().rstrip(".")
+        cited = set(re.findall(r"\[([A-Z0-9.\-]+)\]", reason))
+        # a small model sometimes pins a reason on the wrong candidate; if it cites a different code, don't show it
+        if mode == "llm" and reason and reason != "not judged" and cited <= {top["icd11_code"], top["namaste_code"]}:
+            justification = reason[0].upper() + reason[1:] + "."
+        else:
+            justification = self.rule_justification(top["namaste_name"], top["icd11_name"], sys, score, lin)
 
         needs_retry = (not passed) and retry < MAX_RETRIES
         audit.append({
