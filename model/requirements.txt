@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+pydantic
+pandas
+openpyxl
+xlrd
+torch
+sentence-transformers
+langgraph

@@ -36,7 +36,12 @@ class AgenticOrchestrator:
         builder.add_edge(START, "linguistic_analysis")
         builder.add_edge("linguistic_analysis", "semantic_retrieval")
         builder.add_edge("semantic_retrieval", "clinical_auditing")
-        builder.add_edge("clinical_auditing", "fhir_synthesis")
+        # Judge can send the pipeline back to retrieval once if confidence is too low
+        builder.add_conditional_edges(
+            "clinical_auditing",
+            lambda st: "semantic_retrieval" if st.get("needs_retry") else "fhir_synthesis",
+            {"semantic_retrieval": "semantic_retrieval", "fhir_synthesis": "fhir_synthesis"},
+        )
         builder.add_edge("fhir_synthesis", END)
 
         # Compile LangGraph
@@ -50,6 +55,13 @@ class AgenticOrchestrator:
             "cleaned_tokens": "",
             "extracted_symptoms": [],
             "phonetic_query": "",
+            "english_query": "",
+            "expanded_queries": [],
+            "retry_count": 0,
+            "judge_verdicts": [],
+            "needs_retry": False,
+            "fhir_issues": [],
+            "llm_used": False,
             "namaste_matches": [],
             "icd11_matches": [],
             "candidate_pairs": [],

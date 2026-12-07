@@ -78,8 +78,9 @@ icd11_emb_file = os.path.join(base_dir, 'icd11_embeddings.pt')
 
 if os.path.exists(namaste_emb_file) and os.path.exists(icd11_emb_file):
     print("[+] Loading precomputed embeddings from cache (instant startup)...")
-    namaste_embeddings = torch.load(namaste_emb_file, weights_only=True)
-    icd11_embeddings = torch.load(icd11_emb_file, weights_only=True)
+    # map_location keeps cached embeddings on the same device as the model (CPU/MPS/CUDA)
+    namaste_embeddings = torch.load(namaste_emb_file, weights_only=True, map_location=model.device)
+    icd11_embeddings = torch.load(icd11_emb_file, weights_only=True, map_location=model.device)
 else:
     print("[*] Precomputed embeddings cache not found. Computing now...")
     namaste_embeddings = model.encode(namaste_data['combined_text'].tolist(), convert_to_tensor=True)
@@ -177,6 +178,26 @@ def search_diseases(q: str = Query(..., description="Search query for a NAMASTE 
         ))
         
     return results
+
+# -------------------- Agentic (multi-agent + LLM judge) --------------------
+from typing import Optional
+from agents import AgenticOrchestrator
+from agents.llm import llm_available, OLLAMA_MODEL
+
+orchestrator = AgenticOrchestrator(model, namaste_data, icd11_data, namaste_embeddings, icd11_embeddings)
+
+class ConvertRequest(BaseModel):
+    query: str
+    patient_id: Optional[str] = None
+
+@app.get("/agentic/status")
+def agentic_status():
+    return {"llm_available": llm_available(force_check=True), "model": OLLAMA_MODEL}
+
+@app.post("/agentic/convert")
+def agentic_convert(req: ConvertRequest):
+    """Runs the 4-agent pipeline: linguistic -> retrieval -> judge (may retry) -> FHIR."""
+    return orchestrator.run(req.query.strip(), req.patient_id)
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8004)
