@@ -28,12 +28,12 @@ interface SidebarProps {
 
 const NAV_ITEMS = [
   { href: '/', label: 'Overview', icon: LayoutDashboard },
-  { href: '/translate', label: 'Code Translation', icon: ArrowLeftRight },
-  { href: '/explorer', label: 'Disease Explorer', icon: Database },
-  { href: '/bulk', label: 'Bulk Translation', icon: FileSpreadsheet },
-  { href: '/fhir', label: 'FHIR Bundle', icon: FileCode2 },
-  { href: '/consent', label: 'Patient Consent', icon: ShieldCheck },
-  { href: '/logs', label: 'Activity Logs', icon: Activity },
+  { href: '/translate', label: 'Translate', icon: ArrowLeftRight },
+  { href: '/explorer', label: 'Explorer', icon: Database },
+  { href: '/bulk', label: 'Bulk upload', icon: FileSpreadsheet },
+  { href: '/fhir', label: 'FHIR', icon: FileCode2 },
+  { href: '/consent', label: 'Consent', icon: ShieldCheck },
+  { href: '/logs', label: 'Activity', icon: Activity },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
@@ -62,7 +62,6 @@ export function Sidebar({
             {!collapsed && (
               <div className={styles.brandText}>
                 <span className={styles.brandTitle}>HealthCode Bridge</span>
-                <span className={styles.brandSub}>ABDM · FHIR R4</span>
               </div>
             )}
           </Link>
@@ -88,7 +87,7 @@ export function Sidebar({
         </div>
 
         <nav className={styles.navList}>
-          {!collapsed && <div className={styles.navSectionLabel}>Clinical Workspace</div>}
+          
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active =
@@ -111,19 +110,6 @@ export function Sidebar({
           })}
         </nav>
 
-        <div className={styles.sidebarFooter}>
-          {!collapsed ? (
-            <div className={styles.standardBadge}>
-              <div className={styles.standardDot} />
-              <div>
-                <div className={styles.standardTitle}>Interoperability Ready</div>
-                <div className={styles.standardSub}>NAMASTE ↔ ICD-11 TM2</div>
-              </div>
-            </div>
-          ) : (
-            <div className={styles.standardDotOnly} title="Interoperability Ready" />
-          )}
-        </div>
       </aside>
     </>
   );

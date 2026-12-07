@@ -165,13 +165,13 @@ export default function FHIRBundlePage() {
         setValidationState({
           checked: true,
           validatedByBackend: true,
-          message: json.backendResponse?.message || 'Validated & stored by Express FHIR endpoint.',
+          message: 'All checks passed. The record has a patient, and the condition has both NAMASTE and ICD-11 codes.',
           bundleId: json.backendResponse?.bundleId,
           storedAt: json.backendResponse?.storedAt,
         });
         showToast({
-          title: 'FHIR Bundle Validated',
-          description: `Backend confirmed Bundle ID ${json.backendResponse?.bundleId}`,
+          title: 'Record is valid',
+          description: `All checks passed for ${json.backendResponse?.bundleId}`,
           variant: 'success',
         });
       } else {
@@ -181,11 +181,11 @@ export default function FHIRBundlePage() {
           message:
             json.backendError ||
             json.error ||
-            'Backend validation failed. Bundle has NOT been verified by the server.',
+            'The record could not be checked.',
         });
         showToast({
-          title: 'Backend Validation Failed',
-          description: json.backendError || 'Express FHIR endpoint could not validate this bundle.',
+          title: 'Record needs fixes',
+          description: json.backendError || 'The record could not be checked.',
           variant: 'error',
         });
       }
@@ -208,8 +208,8 @@ export default function FHIRBundlePage() {
 
   return (
     <DashboardLayout
-      title="HL7 FHIR R4 Bundle Interoperability"
-      subtitle="Dual-coded Patient and Condition resource builder, inspector, and backend validator"
+      title="FHIR record"
+      subtitle="Check and review the patient record built from a translation"
     >
       <div className={styles.toolbarCard}>
         <div className={styles.toolLeft}>
@@ -240,7 +240,7 @@ export default function FHIRBundlePage() {
           className={styles.primaryBtn}
         >
           <Send size={15} />
-          <span>{isValidating ? 'Validating via Backend...' : 'Validate & Submit to Express Backend'}</span>
+          <span>{isValidating ? 'Checking…' : 'Check record'}</span>
         </button>
       </div>
 
@@ -260,13 +260,13 @@ export default function FHIRBundlePage() {
           <div className={styles.bannerBody}>
             <strong>
               {validationState.validatedByBackend
-                ? 'Validated by Express Backend (/api/fhir/Bundle)'
-                : 'Not Validated by Backend'}
+                ? 'Record is valid'
+                : 'Record needs fixes'}
             </strong>
             <p>{validationState.message}</p>
             {validationState.bundleId && (
               <span className="mono" style={{ fontSize: 12 }}>
-                Bundle ID: {validationState.bundleId} · Stored At: {validationState.storedAt}
+                ID: {validationState.bundleId}
               </span>
             )}
           </div>
@@ -286,7 +286,7 @@ export default function FHIRBundlePage() {
         {/* Left: Resource Inspector & Relationships */}
         <div className={styles.inspectorCol}>
           <div className={styles.card}>
-            <h3>Resource Summary &amp; Relationships</h3>
+            <h3>Summary</h3>
             {parsedInspect.validJson ? (
               <div className={styles.resList}>
                 <div className={styles.relBox}>

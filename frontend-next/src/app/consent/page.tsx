@@ -112,15 +112,15 @@ export default function ConsentPage() {
 
   return (
     <DashboardLayout
-      title="Patient Consent Management"
-      subtitle="ABDM & DPDP Act 2023 compliant patient consent permissions and revocation audit"
+      title="Consent"
+      subtitle="What each patient has agreed to"
     >
       <div className={styles.grid}>
         {/* Left: Consent Form */}
         <form onSubmit={handleSubmit} className={styles.formCard}>
           <div className={styles.cardHead}>
             <ShieldCheck size={18} className={styles.icon} />
-            <h3>Record or Update Consent</h3>
+            <h3>Add or update consent</h3>
           </div>
 
           <div className={styles.field}>

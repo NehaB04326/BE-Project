@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Hash, Loader2, Mic, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Loader2, Mic, Search } from 'lucide-react';
 import { VoiceSearch } from './VoiceSearch';
 import type { SearchMode } from '@/types/healthcode';
 import styles from './SearchWorkspace.module.css';
@@ -20,16 +20,8 @@ interface SearchWorkspaceProps {
   initialQuery?: string;
 }
 
-const SAMPLE_QUERIES = [
-  { label: 'Amavata (Ayurveda)', query: 'Amavata', mode: 'disease' as SearchMode },
-  { label: 'SR11 (AAA-1) (Exact Code)', query: 'SR11 (AAA-1)', mode: 'code' as SearchMode },
-  { label: 'SK00 (ICD-11 TM2)', query: 'SK00', mode: 'code' as SearchMode },
-  { label: 'joint pain & inflammation', query: 'joint pain and inflammation', mode: 'disease' as SearchMode },
-  { label: 'Vali Kalliral Noy (Siddha)', query: 'Vali Kalliral Noy', mode: 'disease' as SearchMode },
-];
-
 export function SearchWorkspace({ onTranslate, isLoading, initialQuery = '' }: SearchWorkspaceProps) {
-  const [activeTab, setActiveTab] = useState<'disease' | 'code' | 'voice'>('disease');
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [query, setQuery] = useState(initialQuery);
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -46,14 +38,14 @@ export function SearchWorkspace({ onTranslate, isLoading, initialQuery = '' }: S
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'voice' || query.trim().length < 2) {
+    if (query.trim().length < 2) {
       return;
     }
 
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(
-          `/api/suggest?q=${encodeURIComponent(query.trim())}&mode=${activeTab}`
+          `/api/suggest?q=${encodeURIComponent(query.trim())}&mode=auto`
         );
         if (res.ok) {
           const data = await res.json();
@@ -65,160 +57,94 @@ export function SearchWorkspace({ onTranslate, isLoading, initialQuery = '' }: S
     }, 180);
 
     return () => clearTimeout(timer);
-  }, [query, activeTab]);
+  }, [query]);
 
-  const visibleSuggestions =
-    activeTab === 'voice' || query.trim().length < 2 ? [] : suggestions;
+  const visibleSuggestions = query.trim().length < 2 ? [] : suggestions;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim() || isLoading) return;
     setShowDropdown(false);
-    onTranslate(query.trim(), activeTab);
+    onTranslate(query.trim(), 'auto');
   };
 
   const handleSelectSuggestion = (item: SuggestionItem) => {
-    const selectedQuery = activeTab === 'code' ? item.code : item.label;
-    setQuery(selectedQuery);
+    setQuery(item.label);
     setShowDropdown(false);
-    onTranslate(selectedQuery, activeTab);
+    onTranslate(item.label, 'auto');
   };
 
   return (
-    <section className={styles.workspace} aria-label="Medical Code Translation Workspace">
-      <div className={styles.tabRow} role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'disease'}
-          onClick={() => setActiveTab('disease')}
-          className={`${styles.tabBtn} ${activeTab === 'disease' ? styles.tabActive : ''}`}
-        >
-          <Search size={15} />
-          <span>Disease Name / Symptom Search</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'code'}
-          onClick={() => setActiveTab('code')}
-          className={`${styles.tabBtn} ${activeTab === 'code' ? styles.tabActive : ''}`}
-        >
-          <Hash size={15} />
-          <span>Exact Code Search (NAMASTE / ICD-11)</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'voice'}
-          onClick={() => setActiveTab('voice')}
-          className={`${styles.tabBtn} ${activeTab === 'voice' ? styles.tabActive : ''}`}
-        >
-          <Mic size={15} />
-          <span>Voice Command Search</span>
-        </button>
-      </div>
+    <section className={styles.workspace} aria-label="Search">
+      <div ref={wrapperRef} className={styles.searchContainer}>
+        <form onSubmit={handleSubmit} className={styles.searchForm}>
+          <div className={styles.inputWrap}>
+            <Search size={18} className={styles.inputIcon} />
+            <input
+              type="text"
+              value={query}
+              onFocus={() => setShowDropdown(true)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setShowDropdown(true);
+              }}
+              placeholder="Search a disease, symptom or code"
+              className={styles.searchInput}
+              aria-label="Search"
+            />
+            <button
+              type="button"
+              onClick={() => setVoiceOpen((v) => !v)}
+              className={`${styles.micBtn} ${voiceOpen ? styles.micActive : ''}`}
+              aria-label="Search by voice"
+              title="Search by voice"
+            >
+              <Mic size={17} />
+            </button>
+          </div>
 
-      <div className={styles.panelBody}>
-        {activeTab === 'voice' ? (
-          <VoiceSearch
-            onConfirmQuery={(confirmedText) => {
-              setQuery(confirmedText);
-              onTranslate(confirmedText, 'voice');
-            }}
-          />
-        ) : (
-          <div ref={wrapperRef} className={styles.searchContainer}>
-            <form onSubmit={handleSubmit} className={styles.searchForm}>
-              <div className={styles.inputWrap}>
-                <Search size={18} className={styles.inputIcon} />
-                <input
-                  type="text"
-                  value={query}
-                  onFocus={() => setShowDropdown(true)}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setShowDropdown(true);
-                  }}
-                  placeholder={
-                    activeTab === 'code'
-                      ? 'Enter exact NAMASTE or ICD-11 code (e.g., SR11 (AAA-1), AAA1.1, SK00, SP11)...'
-                      : 'Search Ayurveda, Siddha, Unani diseases or symptoms (diacritics optional)...'
-                  }
-                  className={styles.searchInput}
-                  aria-label="Clinical terminology search input"
-                />
-              </div>
+          <button type="submit" disabled={!query.trim() || isLoading} className={styles.submitBtn}>
+            {isLoading ? <Loader2 size={16} className={styles.spin} /> : null}
+            <span>{isLoading ? 'Searching' : 'Search'}</span>
+          </button>
+        </form>
 
+        {showDropdown && visibleSuggestions.length > 0 && (
+          <div className={styles.dropdown} role="listbox">
+            {visibleSuggestions.map((item, idx) => (
               <button
-                type="submit"
-                disabled={!query.trim() || isLoading}
-                className={styles.submitBtn}
+                key={`${item.source}-${item.code}-${idx}`}
+                type="button"
+                onClick={() => handleSelectSuggestion(item)}
+                className={styles.suggestionRow}
               >
-                {isLoading ? (
-                  <>
-                    <Loader2 size={16} className={styles.spin} />
-                    <span>Translating...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={16} />
-                    <span>Translate Code</span>
-                  </>
-                )}
+                <div className={styles.suggestionLeft}>
+                  <span className={styles.sugTitle}>{item.label}</span>
+                  <span className={styles.sugSub}>
+                    {item.source} · {item.systemOrModule}
+                  </span>
+                </div>
+                <div className={styles.suggestionRight}>
+                  <span className={`mono ${styles.sugCode}`}>{item.code}</span>
+                  <ArrowRight size={14} />
+                </div>
               </button>
-            </form>
-
-            {showDropdown && visibleSuggestions.length > 0 && (
-              <div className={styles.dropdown} role="listbox">
-                {visibleSuggestions.map((item, idx) => (
-                  <button
-                    key={`${item.source}-${item.code}-${idx}`}
-                    type="button"
-                    onClick={() => handleSelectSuggestion(item)}
-                    className={styles.suggestionRow}
-                  >
-                    <div className={styles.suggestionLeft}>
-                      <span
-                        className={`${styles.sourceTag} ${
-                          item.source === 'NAMASTE' ? styles.tagNam : styles.tagIcd
-                        }`}
-                      >
-                        {item.source} · {item.systemOrModule}
-                      </span>
-                      <span className={styles.sugTitle}>{item.label}</span>
-                      {item.subtitle && <span className={styles.sugSub}>{item.subtitle}</span>}
-                    </div>
-                    <div className={styles.suggestionRight}>
-                      <span className={`mono ${styles.sugCode}`}>{item.code}</span>
-                      <ArrowRight size={14} />
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div className={styles.sampleRow}>
-              <span className={styles.sampleLabel}>Quick clinical lookups:</span>
-              {SAMPLE_QUERIES.map((s) => (
-                <button
-                  key={s.label}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(s.mode === 'code' ? 'code' : 'disease');
-                    setQuery(s.query);
-                    setShowDropdown(false);
-                    onTranslate(s.query, s.mode);
-                  }}
-                  className={styles.sampleChip}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
+            ))}
           </div>
         )}
       </div>
+
+      {voiceOpen && (
+        <div className={styles.voicePanel}>
+          <VoiceSearch
+            onConfirmQuery={(confirmedText) => {
+              setQuery(confirmedText);
+              setVoiceOpen(false);
+              onTranslate(confirmedText, 'voice');
+            }}
+          />
+        </div>
+      )}
     </section>
   );
 }

@@ -46,8 +46,7 @@ export default function LogsPage() {
 
   return (
     <DashboardLayout
-      title="System Activity & Audit Logs"
-      subtitle="Trace translation lookups, voice queries, bulk uploads, FHIR validation, and clinical review flags"
+      title="Activity"
     >
       <div className={styles.controls}>
         <div className={styles.searchWrap}>
@@ -59,7 +58,7 @@ export default function LogsPage() {
               setQ(e.target.value);
               setPage(1);
             }}
-            placeholder="Search by query, code, actor, or details..."
+            placeholder="Search activity"
             className={styles.input}
           />
         </div>
@@ -74,14 +73,14 @@ export default function LogsPage() {
           aria-label="Filter by action"
         >
           <option value="all">All Actions</option>
-          <option value="TRANSLATE_CODE">Code Translation</option>
-          <option value="EXACT_CODE_LOOKUP">Exact Code Lookup</option>
-          <option value="VOICE_QUERY">Voice Search Query</option>
-          <option value="FHIR_BUNDLE_VALIDATED">FHIR Validated</option>
-          <option value="FHIR_BUNDLE_GENERATED">FHIR Generated</option>
+          <option value="TRANSLATE_CODE">Translation</option>
+          <option value="EXACT_CODE_LOOKUP">Code lookup</option>
+          <option value="VOICE_QUERY">Voice search</option>
+          <option value="FHIR_BUNDLE_VALIDATED">FHIR checked</option>
+          <option value="FHIR_BUNDLE_GENERATED">FHIR created</option>
           <option value="BULK_TRANSLATION">Bulk Translation</option>
-          <option value="CSV_UPLOAD">CSV Upload</option>
-          <option value="CLINICAL_REVIEW_FLAG">Clinical Review Flag</option>
+          <option value="CSV_UPLOAD">File upload</option>
+          <option value="CLINICAL_REVIEW_FLAG">Flagged for review</option>
           <option value="CONSENT_UPDATED">Consent Updated</option>
           <option value="CONSENT_REVOKED">Consent Revoked</option>
         </select>

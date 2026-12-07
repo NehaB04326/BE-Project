@@ -37,15 +37,14 @@ export default function SettingsPage() {
 
   return (
     <DashboardLayout
-      title="Platform Settings & Diagnostics"
-      subtitle="Backend microservice connectivity, ontology index status, and compliance configuration"
+      title="Settings"
     >
       <div className={styles.grid}>
         <div className={styles.card}>
           <div className={styles.cardHead}>
             <div className={styles.headTitle}>
               <Server size={18} />
-              <h3>Backend Service Connectivity</h3>
+              <h3>Servers</h3>
             </div>
             <button type="button" onClick={checkHealth} className={styles.refreshBtn}>
               <RefreshCw size={14} /> {checking ? 'Checking...' : 'Re-check'}
@@ -55,7 +54,7 @@ export default function SettingsPage() {
           <div className={styles.serviceList}>
             <div className={styles.serviceRow}>
               <div>
-                <strong>Node.js + Express API Gateway</strong>
+                <strong>Backend server</strong>
                 <div className={`mono ${styles.endpoint}`}>
                   {process.env.NEXT_PUBLIC_EXPRESS_API_URL || 'http://localhost:3002/api'}
                 </div>
@@ -79,7 +78,7 @@ export default function SettingsPage() {
 
             <div className={styles.serviceRow}>
               <div>
-                <strong>Python FastAPI Semantic Engine (all-MiniLM-L6-v2)</strong>
+                <strong>AI model server</strong>
                 <div className={`mono ${styles.endpoint}`}>http://127.0.0.1:8004</div>
               </div>
               <span
@@ -105,30 +104,30 @@ export default function SettingsPage() {
           <div className={styles.cardHead}>
             <div className={styles.headTitle}>
               <Shield size={18} />
-              <h3>Clinical Standards &amp; Terminology Coverage</h3>
+              <h3>About the data</h3>
             </div>
           </div>
 
           <div className={styles.kvList}>
             <div className={styles.kv}>
-              <span>NAMASTE Canonical Entries</span>
+              <span>Traditional medicine codes</span>
               <strong>{metrics?.totalNamasteCodes.toLocaleString() || '4,442'}</strong>
             </div>
             <div className={styles.kv}>
-              <span>WHO ICD-11 Curated Entries</span>
+              <span>ICD-11 codes</span>
               <strong>{metrics?.totalIcd11Codes.toLocaleString() || '648'}</strong>
             </div>
             <div className={styles.kv}>
-              <span>Embedding Dimensions</span>
+              <span>Search model size</span>
               <strong className="mono">{metrics?.backendHealth.embeddingDimensions || 384}-D</strong>
             </div>
             <div className={styles.kv}>
-              <span>Confidence Tier Thresholds</span>
-              <strong>High &ge; 0.75 · Medium 0.45–0.74 · Low &lt; 0.45</strong>
+              <span>Match levels</span>
+              <strong>High 75%+ · Medium 45–74% · Low under 45%</strong>
             </div>
             <div className={styles.kv}>
-              <span>HL7 Standard</span>
-              <strong>FHIR Release 4 (R4) Collection Bundle</strong>
+              <span>Record format</span>
+              <strong>FHIR R4</strong>
             </div>
           </div>
         </div>

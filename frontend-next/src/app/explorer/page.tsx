@@ -130,8 +130,7 @@ export default function ExplorerPage() {
 
   return (
     <DashboardLayout
-      title="Disease Code Explorer"
-      subtitle="Server-paginated search across 4,442 NAMASTE and 648 ICD-11 entries"
+      title="Browse codes"
     >
       {/* Controls Card */}
       <div className={styles.controlsCard}>

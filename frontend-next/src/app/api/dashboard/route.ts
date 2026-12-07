@@ -31,8 +31,8 @@ export async function GET() {
     totalIcd11Codes: cache.icdList.length || 648,
     systemBreakdown: cache.systemCounts,
     classificationDistribution: [
-      { name: 'TM2 (Chapter 26)', value: cache.classificationCounts.TM2 },
-      { name: 'MMS (Biomedical)', value: cache.classificationCounts.MMS },
+      { name: 'Traditional medicine', value: cache.classificationCounts.TM2 },
+      { name: 'General medicine', value: cache.classificationCounts.MMS },
     ],
     confidenceDistribution: [
       { level: 'High', count: highCount },

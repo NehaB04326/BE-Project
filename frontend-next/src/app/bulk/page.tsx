@@ -275,14 +275,13 @@ export default function BulkTranslationPage() {
 
   return (
     <DashboardLayout
-      title="Bulk Code Translation & Registry Ingestion"
-      subtitle="Upload CSV or Excel files for batch NAMASTE ↔ ICD-11 mapping and export"
+      title="Bulk upload"
     >
       <div className={styles.topPanel}>
         <div className={styles.panelHead}>
           <div>
             <h3>Upload Spreadsheet</h3>
-            <p>Supports .csv, .xlsx, and .xls files (processes up to 200 rows per batch).</p>
+            <p>CSV or Excel file, up to 200 rows at a time.</p>
           </div>
           <button type="button" onClick={handleDownloadSample} className={styles.sampleBtn}>
             <Download size={14} /> Download Sample CSV
@@ -357,10 +356,10 @@ export default function BulkTranslationPage() {
       {/* Summary Stats */}
       {rows.length > 0 && (
         <div className={styles.statsGrid}>
-          <StatCard label="Total Records" value={rows.length} icon={Database} tone="blue" />
-          <StatCard label="Successfully Mapped" value={mappedCount} icon={CheckCircle2} tone="emerald" />
-          <StatCard label="Requiring Review" value={reviewCount} icon={Flag} tone="amber" />
-          <StatCard label="Failed Mappings" value={failedCount} icon={XCircle} tone="teal" />
+          <StatCard label="Rows" value={rows.length} icon={Database} tone="blue" />
+          <StatCard label="Matched" value={mappedCount} icon={CheckCircle2} tone="emerald" />
+          <StatCard label="Needs review" value={reviewCount} icon={Flag} tone="amber" />
+          <StatCard label="No match" value={failedCount} icon={XCircle} tone="teal" />
         </div>
       )}
 

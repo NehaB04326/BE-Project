@@ -10,7 +10,6 @@ import {
   FileCode2,
   Flag,
   Globe2,
-  Sparkles,
   Stethoscope,
 } from 'lucide-react';
 import {
@@ -53,67 +52,63 @@ export default function DashboardPage() {
 
   return (
     <DashboardLayout
-      title="Clinical Overview"
-      subtitle="Real-time AYUSH NAMASTE to WHO ICD-11 interoperability metrics"
+      title="Overview"
     >
       {/* Welcome Banner */}
       <section className={styles.heroCard}>
         <div className={styles.heroText}>
-          <span className={styles.heroPill}>
-            <Sparkles size={13} /> HL7 FHIR R4 · ABDM Interoperability
-          </span>
-          <h2 className={styles.heroTitle}>Welcome to HealthCode Bridge</h2>
+          <h2 className={styles.heroTitle}>HealthCode Bridge</h2>
           <p className={styles.heroSubtitle}>
-            Connecting Traditional Medicine with Global Healthcare Standards.
+            Turn Ayurveda, Siddha and Unani diagnoses into international ICD-11 codes.
           </p>
         </div>
 
         <div className={styles.heroActions}>
           <Link href="/translate" className={styles.primaryBtn}>
             <ArrowLeftRight size={16} />
-            <span>Open Translation Workspace</span>
+            <span>Translate a diagnosis</span>
           </Link>
           <Link href="/explorer" className={styles.secondaryBtn}>
             <Database size={16} />
-            <span>Explore Codes</span>
+            <span>Browse codes</span>
           </Link>
         </div>
       </section>
 
       {/* Top KPI Cards */}
-      <section className={styles.statsGrid} aria-label="Key Metrics">
+      <section className={styles.statsGrid} aria-label="Summary">
         <StatCard
-          label="Total NAMASTE Codes"
+          label="Traditional medicine codes"
           value={metrics ? metrics.totalNamasteCodes.toLocaleString() : '4,442'}
           sublabel={
             metrics
               ? `Ayurveda ${metrics.systemBreakdown.Ayurveda.toLocaleString()} · Siddha ${metrics.systemBreakdown.Siddha.toLocaleString()} · Unani ${metrics.systemBreakdown.Unani.toLocaleString()}`
-              : 'Ayurveda, Siddha & Unani'
+              : 'Ayurveda, Siddha and Unani'
           }
           icon={Stethoscope}
           tone="teal"
           loading={loading}
         />
         <StatCard
-          label="Total ICD-11 Codes"
+          label="ICD-11 codes"
           value={metrics ? metrics.totalIcd11Codes.toLocaleString() : '648'}
-          sublabel="WHO ICD-11 Chapter 26 TM2 & MMS"
+          sublabel="International (WHO) codes"
           icon={Globe2}
           tone="blue"
           loading={loading}
         />
         <StatCard
-          label="Successful Mappings"
+          label="Translations done"
           value={metrics ? metrics.totalSuccessfulMappings.toLocaleString() : '0'}
-          sublabel="Verified & completed translation runs"
+          sublabel="Diagnoses translated so far"
           icon={CheckCircle2}
           tone="emerald"
           loading={loading}
         />
         <StatCard
-          label="Pending Clinical Reviews"
+          label="Needs review"
           value={metrics ? metrics.totalPendingReviews.toLocaleString() : '0'}
-          sublabel="Flagged or low-confidence cases"
+          sublabel="Flagged by you or low match"
           icon={Flag}
           tone="amber"
           loading={loading}
@@ -126,10 +121,8 @@ export default function DashboardPage() {
         <div className={styles.chartCard}>
           <div className={styles.cardHeader}>
             <div>
-              <h3 className={styles.cardTitle}>Confidence Score Distribution</h3>
-              <p className={styles.cardSub}>
-                Breakdown of logged mappings across High, Medium, and Low tiers
-              </p>
+              <h3 className={styles.cardTitle}>How sure the matches were</h3>
+              <p className={styles.cardSub}>High, medium and low matches so far</p>
             </div>
           </div>
 
@@ -164,10 +157,8 @@ export default function DashboardPage() {
         <div className={styles.chartCard}>
           <div className={styles.cardHeader}>
             <div>
-              <h3 className={styles.cardTitle}>TM2 vs. MMS Classification</h3>
-              <p className={styles.cardSub}>
-                Indexed WHO ICD-11 target modules across canonical corpus
-              </p>
+              <h3 className={styles.cardTitle}>ICD-11 code types</h3>
+              <p className={styles.cardSub}>Traditional medicine vs general medicine codes</p>
             </div>
           </div>
 
@@ -220,13 +211,10 @@ export default function DashboardPage() {
         <div className={styles.activityCard}>
           <div className={styles.cardHeader}>
             <div>
-              <h3 className={styles.cardTitle}>Recent Translation &amp; System Activity</h3>
-              <p className={styles.cardSub}>
-                Live clinical events and clearly labeled demonstration seed entries
-              </p>
+              <h3 className={styles.cardTitle}>Recent activity</h3>
             </div>
             <Link href="/logs" className={styles.viewAllLink}>
-              View All <ArrowUpRight size={14} />
+              See all <ArrowUpRight size={14} />
             </Link>
           </div>
           <ActivityTimeline logs={metrics?.recentLogs || []} loading={loading} />
@@ -235,8 +223,8 @@ export default function DashboardPage() {
         <div className={styles.sidePanel}>
           <div className={styles.cardHeader}>
             <div>
-              <h3 className={styles.cardTitle}>AYUSH System Coverage</h3>
-              <p className={styles.cardSub}>Canonical NAMASTE registry distribution</p>
+              <h3 className={styles.cardTitle}>Codes by medicine system</h3>
+              <p className={styles.cardSub}>How many codes each system has</p>
             </div>
           </div>
 
@@ -263,15 +251,15 @@ export default function DashboardPage() {
           </div>
 
           <div className={styles.quickBox}>
-            <h4>Interoperability Quick Tools</h4>
+            <h4>Quick links</h4>
             <div className={styles.quickLinks}>
               <Link href="/fhir" className={styles.quickTile}>
                 <FileCode2 size={16} />
-                <span>Validate FHIR R4 Bundle</span>
+                <span>Check a FHIR record</span>
               </Link>
               <Link href="/bulk" className={styles.quickTile}>
                 <ArrowUpRight size={16} />
-                <span>Bulk CSV/Excel Translation</span>
+                <span>Translate a spreadsheet</span>
               </Link>
             </div>
           </div>

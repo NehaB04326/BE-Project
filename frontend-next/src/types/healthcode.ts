@@ -57,7 +57,7 @@ export interface MappingResult {
     score: number; // 0 to 1
     percentage: number;
     level: ConfidenceLevel;
-    routingPath: 'fast-path-exact' | 'semantic-vector' | 'express-fuzzy' | 'icd-reverse-lookup';
+    routingPath: 'fast-path-exact' | 'semantic-vector' | 'express-fuzzy' | 'icd-reverse-lookup' | 'agentic-pipeline';
     backendSource: 'fastapi-semantic' | 'express-gateway' | 'canonical-verified-fallback';
     explanation: string;
   };
@@ -75,6 +75,42 @@ export interface MappingResult {
   flaggedForReview?: boolean;
 }
 
+export interface AgentJudgeVerdict {
+  id: number;
+  namaste_code: string;
+  icd11_code: string;
+  llm_score: number | null;
+  vector_score: number;
+  final_score: number;
+  reason: string;
+}
+
+export interface AgentAuditStep {
+  agent: string;
+  timestamp: string;
+  mode?: 'llm' | 'rules';
+  decision: string;
+}
+
+/** Output of the 4-agent LangGraph pipeline (Ollama LLM + semantic retrieval + judge + FHIR). */
+export interface AgenticInsight {
+  llmUsed: boolean;
+  model: string;
+  systemDetected: string;
+  englishMeaning: string;
+  extractedSymptoms: string[];
+  expandedQueries: string[];
+  retryCount: number;
+  confidenceTier: string;
+  linearization: string;
+  validationPassed: boolean;
+  justification: string;
+  judgeVerdicts: AgentJudgeVerdict[];
+  auditTrail: AgentAuditStep[];
+  fhirBundle: Record<string, unknown> | null;
+  fhirIssues: string[];
+}
+
 export interface TranslateApiResponse {
   success: boolean;
   query: string;
@@ -85,6 +121,7 @@ export interface TranslateApiResponse {
   };
   results: MappingResult[];
   latencyMs: number;
+  agentic?: AgenticInsight | null;
   error?: string;
 }
 

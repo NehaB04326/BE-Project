@@ -6,6 +6,7 @@ import {
   parseVoiceCommandIntent,
 } from './canonicalStore';
 import type {
+  AgenticInsight,
   ConfidenceLevel,
   ICD11Record,
   MappingResult,
@@ -37,6 +38,64 @@ interface RawSearchApiItem {
   closest_ICD11_name?: string;
   closest_ICD11_synonyms?: string;
   similarity_score?: number;
+}
+
+interface RawAgenticPair {
+  namaste_code: string;
+  namaste_name: string;
+  namaste_system: string;
+  icd11_code: string;
+  icd11_name: string;
+  icd11_synonyms?: string;
+}
+
+interface RawAgenticResponse {
+  system_detected?: string;
+  english_query?: string;
+  extracted_symptoms?: string[];
+  expanded_queries?: string[];
+  retry_count?: number;
+  confidence_tier?: string;
+  linearization_type?: string;
+  validation_passed?: boolean;
+  clinical_justification?: string;
+  judge_verdicts?: AgenticInsight['judgeVerdicts'];
+  candidate_pairs?: RawAgenticPair[];
+  selected_mapping?: RawAgenticPair | null;
+  audit_trail?: AgenticInsight['auditTrail'];
+  fhir_bundle?: Record<string, unknown> | null;
+  fhir_issues?: string[];
+  llm_used?: boolean;
+}
+
+// The LLM judge needs several seconds on a laptop, so allow a generous timeout.
+const AGENTIC_TIMEOUT_MS = 90000;
+
+async function runAgenticPipeline(query: string): Promise<RawAgenticResponse | null> {
+  try {
+    const res = await fetch(`${FASTAPI_URL}/agentic/convert`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query }),
+      signal: AbortSignal.timeout(AGENTIC_TIMEOUT_MS),
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as RawAgenticResponse;
+    return json?.selected_mapping ? json : null;
+  } catch {
+    return null; // agents/Ollama unavailable -> caller falls back to plain semantic search
+  }
+}
+
+async function getAgenticModelName(): Promise<string> {
+  try {
+    const res = await fetch(`${FASTAPI_URL}/agentic/status`, { signal: AbortSignal.timeout(2000), cache: 'no-store' });
+    const json = await res.json();
+    return String(json?.model || 'llama3.2:3b');
+  } catch {
+    return 'llama3.2:3b';
+  }
 }
 
 export async function checkBackendHealth() {
@@ -274,6 +333,7 @@ export async function executeTranslation(rawInput: string, mode: SearchMode = 'a
   const health = await checkBackendHealth();
   const results: MappingResult[] = [];
   let sourceUsed = 'Local Canonical Verified Index';
+  let agentic: AgenticInsight | null = null;
 
   // Case 1: Reverse lookup when user enters an exact ICD-11 code (e.g., SK00, SP11)
   if (exactIcd && !exactNamaste) {
@@ -352,6 +412,72 @@ export async function executeTranslation(rawInput: string, mode: SearchMode = 'a
             parentCategory: cache.icdParentMap.get(exactIcd.code.toUpperCase()) || null,
           })
         );
+      }
+    }
+  }
+
+  // Case 1b: Multi-agent pipeline (linguistic -> retrieval -> LLM judge -> FHIR) via FastAPI + Ollama
+  if (results.length === 0 && health.fastapiOk) {
+    const agent = await runAgenticPipeline(effectiveQuery);
+    if (agent && agent.selected_mapping) {
+      const pairs = agent.candidate_pairs || [];
+      const verdicts = agent.judge_verdicts || [];
+      // Rank candidates by the judge's final score (LLM 60% + vector 40%), best first
+      const ranked = verdicts
+        .filter((v) => pairs[v.id])
+        .sort((a, b) => b.final_score - a.final_score)
+        .slice(0, 5);
+
+      for (const v of ranked) {
+        const pair = pairs[v.id];
+        const namRec =
+          cache.namasteByCode.get(pair.namaste_code.toUpperCase()) ||
+          cache.namasteList.find((n) => n.name === pair.namaste_name) ||
+          null;
+        const icdRec = cache.icdByCode.get(pair.icd11_code.toUpperCase()) || null;
+        results.push(
+          buildMappingResult({
+            rawQuery: rawInput,
+            normalizedQuery,
+            intentLabel,
+            inputType,
+            namaste: namRec,
+            fallbackNamasteCode: pair.namaste_code,
+            fallbackNamasteName: pair.namaste_name,
+            icd: icdRec,
+            fallbackIcdCode: pair.icd11_code,
+            fallbackIcdName: pair.icd11_name,
+            fallbackIcdSynonyms: pair.icd11_synonyms,
+            score: Math.min(1, Math.max(0, v.final_score)),
+            routingPath: 'agentic-pipeline',
+            backendSource: 'fastapi-semantic',
+            parentCategory: icdRec ? cache.icdParentMap.get(icdRec.code.toUpperCase()) || null : null,
+          })
+        );
+      }
+
+      if (results.length > 0) {
+        const llmUsed = Boolean(agent.llm_used);
+        sourceUsed = llmUsed
+          ? 'Multi-Agent Pipeline (LangGraph) + Ollama LLM Judge'
+          : 'Multi-Agent Pipeline (LangGraph) · rule-based mode';
+        agentic = {
+          llmUsed,
+          model: llmUsed ? await getAgenticModelName() : 'rules',
+          systemDetected: agent.system_detected || 'Unknown',
+          englishMeaning: agent.english_query || '',
+          extractedSymptoms: agent.extracted_symptoms || [],
+          expandedQueries: agent.expanded_queries || [],
+          retryCount: agent.retry_count || 0,
+          confidenceTier: agent.confidence_tier || '',
+          linearization: agent.linearization_type || '',
+          validationPassed: Boolean(agent.validation_passed),
+          justification: agent.clinical_justification || '',
+          judgeVerdicts: verdicts,
+          auditTrail: agent.audit_trail || [],
+          fhirBundle: agent.fhir_bundle || null,
+          fhirIssues: agent.fhir_issues || [],
+        };
       }
     }
   }
@@ -521,5 +647,6 @@ export async function executeTranslation(rawInput: string, mode: SearchMode = 'a
     },
     results,
     latencyMs: Date.now() - start,
+    agentic,
   };
 }

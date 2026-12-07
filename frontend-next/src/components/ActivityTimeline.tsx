@@ -10,6 +10,19 @@ interface ActivityTimelineProps {
   loading?: boolean;
 }
 
+const ACTION_LABELS: Record<string, string> = {
+  TRANSLATE_CODE: 'Translation',
+  EXACT_CODE_LOOKUP: 'Code lookup',
+  VOICE_QUERY: 'Voice search',
+  FHIR_BUNDLE_GENERATED: 'FHIR created',
+  FHIR_BUNDLE_VALIDATED: 'FHIR checked',
+  BULK_TRANSLATION: 'Bulk translation',
+  CSV_UPLOAD: 'File upload',
+  CLINICAL_REVIEW_FLAG: 'Flagged for review',
+  CONSENT_UPDATED: 'Consent updated',
+  CONSENT_REVOKED: 'Consent revoked',
+};
+
 export function ActivityTimeline({ logs, loading = false }: ActivityTimelineProps) {
   if (loading) {
     return (
@@ -56,7 +69,7 @@ export function ActivityTimeline({ logs, loading = false }: ActivityTimelineProp
 
           <div className={styles.content}>
             <div className={styles.top}>
-              <span className={styles.actionTag}>{log.action}</span>
+              <span className={styles.actionTag}>{ACTION_LABELS[log.action] || log.action}</span>
               {log.isDemoSeed && <span className={styles.demoTag}>Demo Seed</span>}
               <span className={styles.time}>
                 {new Date(log.timestamp).toLocaleString()}

@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
       action: mode === 'voice' ? 'VOICE_QUERY' : top?.confidence.routingPath === 'fast-path-exact' ? 'EXACT_CODE_LOOKUP' : 'TRANSLATE_CODE',
       actor: 'Clinician Session',
       details: top
-        ? `Mapped "${q.trim()}" -> ${top.namaste.code} (${top.namaste.system}) to ICD-11 ${top.icd11.code} (${top.icd11.classification}) via ${response.backendStatus.sourceUsed}`
+        ? `Searched "${q.trim()}": ${top.namaste.code} (${top.namaste.system}) matched ICD-11 ${top.icd11.code}, ${top.confidence.level.toLowerCase()} confidence`
         : `No matching terminology found for "${q.trim()}"`,
       query: q.trim(),
       namasteCode: top?.namaste.code,
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
         action: mode === 'voice' ? 'VOICE_QUERY' : 'TRANSLATE_CODE',
         actor: 'Clinician Session',
         details: top
-          ? `Translated "${q.trim()}" -> ${top.namaste.code} to ${top.icd11.code} (${top.confidence.level})`
+          ? `Searched "${q.trim()}": ${top.namaste.code} matched ICD-11 ${top.icd11.code}, ${top.confidence.level.toLowerCase()} confidence`
           : `No mapping found for "${q.trim()}"`,
         query: q.trim(),
         namasteCode: top?.namaste.code,
