@@ -17,6 +17,7 @@ app.use('/api', NamasteRouter);
 app.use('/api', MappingRouter);  
 app.use('/api', FhirRouter)
 
-app.listen(process.env.PORT, () => {
-    console.log(process.env.PORT)
+const PORT = process.env.PORT || 3002;
+app.listen(PORT, () => {
+    console.log(`Backend server is running on port ${PORT}`);
 });

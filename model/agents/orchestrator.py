@@ -1,0 +1,70 @@
+"""
+Master Orchestrator Agent (LangGraph Workflow)
+Coordinates the multi-agent pipeline from raw clinical text to verified dual-coded FHIR R4 Bundle.
+"""
+
+from typing import Dict, Any, Optional
+from langgraph.graph import StateGraph, START, END
+import pandas as pd
+import torch
+from sentence_transformers import SentenceTransformer
+
+from .state import AgenticConversionState
+from .linguistic_agent import LinguisticAgent
+from .retrieval_agent import RetrievalAgent
+from .auditor_agent import AuditorAgent
+from .fhir_agent import FHIRAgent
+
+class AgenticOrchestrator:
+    def __init__(self, model: SentenceTransformer, namaste_df: pd.DataFrame, icd11_df: pd.DataFrame,
+                 namaste_emb: torch.Tensor, icd11_emb: torch.Tensor):
+        self.linguistic_agent = LinguisticAgent()
+        self.retrieval_agent = RetrievalAgent(model, namaste_df, icd11_df, namaste_emb, icd11_emb)
+        self.auditor_agent = AuditorAgent()
+        self.fhir_agent = FHIRAgent()
+
+        # Build LangGraph StateGraph
+        builder = StateGraph(AgenticConversionState)
+
+        # Add Agent Nodes
+        builder.add_node("linguistic_analysis", self.linguistic_agent.execute)
+        builder.add_node("semantic_retrieval", self.retrieval_agent.execute)
+        builder.add_node("clinical_auditing", self.auditor_agent.execute)
+        builder.add_node("fhir_synthesis", self.fhir_agent.execute)
+
+        # Wire Directed Edges
+        builder.add_edge(START, "linguistic_analysis")
+        builder.add_edge("linguistic_analysis", "semantic_retrieval")
+        builder.add_edge("semantic_retrieval", "clinical_auditing")
+        builder.add_edge("clinical_auditing", "fhir_synthesis")
+        builder.add_edge("fhir_synthesis", END)
+
+        # Compile LangGraph
+        self.workflow = builder.compile()
+
+    def run(self, raw_query: str, patient_id: Optional[str] = None) -> Dict[str, Any]:
+        initial_state: AgenticConversionState = {
+            "raw_query": raw_query,
+            "patient_id": patient_id,
+            "system_detected": "",
+            "cleaned_tokens": "",
+            "extracted_symptoms": [],
+            "phonetic_query": "",
+            "namaste_matches": [],
+            "icd11_matches": [],
+            "candidate_pairs": [],
+            "selected_mapping": None,
+            "clinical_justification": "",
+            "confidence_score": 0.0,
+            "confidence_tier": "",
+            "linearization_type": "TM2",
+            "validation_passed": False,
+            "fhir_bundle": None,
+            "audit_trail": [],
+            "agent_status": "initialized",
+            "error": None
+        }
+
+        # Execute LangGraph Multi-Agent Workflow
+        final_state = self.workflow.invoke(initial_state)
+        return final_state

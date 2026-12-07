@@ -1,0 +1,21 @@
+# Python cache
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Next.js runtime data & builds
+**/.runtime-data/
+**/.next/
+**/out/
+
+# Node dependencies
+node_modules/
+
+# OS files
+.DS_Store
+Thumbs.db

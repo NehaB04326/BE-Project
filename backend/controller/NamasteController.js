@@ -1,6 +1,8 @@
 import prisma from '../db/dbconfig.js';
 import xlsx from 'node-xlsx'
 import Fuse from 'fuse.js';
+import fs from 'fs';
+import path from 'path';
 import { title } from 'process';
 // upload the namaste file 
 export const uploadFile = async(req, res) => {
@@ -123,73 +125,134 @@ export const getNamasteData = async (req, res) => {
     if (!q) return res.status(400).json({ message: 'Query not found!' });
 
     try {
-        const namasteRows = await prisma.namasteCodes.findMany();
+        let namasteRows = [];
+        try {
+            namasteRows = await prisma.namasteCodes.findMany();
+        } catch (dbErr) {
+            // Database not ready or unseeded - continue to canonical fallback
+        }
+
         const queryLower = q.toLowerCase().trim();
 
-        // Exact match using containsTerm for code, sanskritName, englishName, and synonyms
-        const exactMatch = namasteRows.find(row =>
-            containsTerm(row.code, queryLower) ||
-            containsTerm(row.sanskritName, queryLower) ||
-            containsTerm(row.englishName, queryLower) ||
-            containsTerm(row.synonyms, queryLower)
-        );
+        // If DB has records, search DB
+        if (namasteRows && namasteRows.length > 0) {
+            const exactMatch = namasteRows.find(row =>
+                containsTerm(row.code, queryLower) ||
+                containsTerm(row.sanskritName, queryLower) ||
+                containsTerm(row.englishName, queryLower) ||
+                containsTerm(row.synonyms, queryLower)
+            );
 
-        if (exactMatch) {
-            // Parse synonyms into clean array
-            const finalSynonyms = exactMatch.synonyms
-                ? exactMatch.synonyms.split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim())
-                : [];
+            if (exactMatch) {
+                const finalSynonyms = exactMatch.synonyms
+                    ? exactMatch.synonyms.split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim())
+                    : [];
+
+                return res.status(200).json({
+                    message: 'Exact match found',
+                    data: [{
+                        code: exactMatch.code,
+                        sanskritName: exactMatch.sanskritName,
+                        englishName: exactMatch.englishName,
+                        synonyms: finalSynonyms
+                    }]
+                });
+            }
+
+            const normalizedNamasteRows = namasteRows.map(row => ({
+                ...row,
+                code: row.code ? row.code.toLowerCase().trim() : '',
+                sanskritName: row.sanskritName ? row.sanskritName.toLowerCase().trim() : '',
+                englishName: row.englishName ? row.englishName.toLowerCase().trim() : '',
+                synonyms: row.synonyms ? row.synonyms.split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim().toLowerCase()) : [],
+            }));
+
+            const namasteFuse = new Fuse(normalizedNamasteRows, {
+                keys: ['code', 'sanskritName', 'englishName', 'synonyms'],
+                threshold: 0.2,
+                ignoreLocation: true,
+                isCaseSensitive: false
+            });
+
+            const search = namasteFuse.search(queryLower);
+            if (search && search.length > 0) {
+                const searchArr = search.slice(0, 5).map(result => {
+                    const el = result.item;
+                    return {
+                        code: el.code,
+                        sanskritName: el.sanskritName,
+                        englishName: el.englishName,
+                        synonyms: el.synonyms
+                    };
+                });
+
+                return res.status(200).json({
+                    message: 'Data found successfully',
+                    data: searchArr
+                });
+            }
+        }
+
+        // Canonical dataset fallback (using preprocessed canonical_namaste.json)
+        const dataPath = path.resolve(process.cwd(), 'data', 'canonical_namaste.json');
+        let fallbackRows = [];
+        if (fs.existsSync(dataPath)) {
+            fallbackRows = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+        }
+
+        if (fallbackRows.length > 0) {
+            // Exact match
+            const exactCanonical = fallbackRows.find(row =>
+                (row.code && row.code.toLowerCase().trim() === queryLower) ||
+                (row.name && row.name.toLowerCase().trim() === queryLower) ||
+                (row.english_name && row.english_name.toLowerCase().trim() === queryLower)
+            );
+
+            if (exactCanonical) {
+                return res.status(200).json({
+                    message: 'Exact match found',
+                    data: [{
+                        code: exactCanonical.code,
+                        sanskritName: exactCanonical.name || exactCanonical.original_term,
+                        englishName: exactCanonical.english_name || exactCanonical.name,
+                        synonyms: Array.isArray(exactCanonical.synonyms) ? exactCanonical.synonyms.join(", ") : (exactCanonical.synonyms || "")
+                    }]
+                });
+            }
+
+            // Fuzzy match via Fuse
+            const fuse = new Fuse(fallbackRows, {
+                keys: ['code', 'name', 'english_name', 'original_term', 'vernacular', 'synonyms'],
+                threshold: 0.35,
+                ignoreLocation: true,
+                isCaseSensitive: false
+            });
+
+            const search = fuse.search(queryLower);
+            if (!search || search.length === 0) {
+                return res.json({ message: 'Search not found', data: [] });
+            }
+
+            const searchArr = search.slice(0, 5).map(result => {
+                const el = result.item;
+                return {
+                    code: el.code,
+                    sanskritName: el.name || el.original_term,
+                    englishName: el.english_name || el.name,
+                    synonyms: Array.isArray(el.synonyms) ? el.synonyms.join(", ") : (el.synonyms || "")
+                };
+            });
 
             return res.status(200).json({
-                message: 'Exact match found',
-                data: [{
-                    code: exactMatch.code,
-                    sanskritName: exactMatch.sanskritName,
-                    englishName: exactMatch.englishName,
-                    synonyms: finalSynonyms
-                }]
+                message: 'Data found successfully',
+                data: searchArr
             });
         }
 
-        // Fuzzy search if no exact match
-        const normalizedNamasteRows = namasteRows.map(row => ({
-            ...row,
-            code: row.code ? row.code.toLowerCase().trim() : '',
-            sanskritName: row.sanskritName ? row.sanskritName.toLowerCase().trim() : '',
-            englishName: row.englishName ? row.englishName.toLowerCase().trim() : '',
-            synonyms: row.synonyms ? row.synonyms.split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim().toLowerCase()) : [],
-        }));
-
-        const namasteFuse = new Fuse(normalizedNamasteRows, {
-            keys: ['code', 'sanskritName', 'englishName', 'synonyms'],
-            threshold: 0.2,
-            ignoreLocation: true,
-            isCaseSensitive: false
-        });
-
-        const search = namasteFuse.search(queryLower);
-
-        if (!search || search.length === 0) {
-            return res.json({ message: 'Search not found' });
-        }
-
-        const searchArr = search.slice(0, 5).map(result => {
-            const element = result.item;
-            return {
-                code: element.code,
-                sanskritName: element.sanskritName,
-                englishName: element.englishName,
-                synonyms: element.synonyms
-            };
-        });
-
-        res.status(200).json({
-            message: 'Data found successfully',
-            data: searchArr
-        });
+        return res.json({ message: 'Search not found', data: [] });
 
     } catch (e) {
-        res.status(500).json({
+        return res.status(500).json({
             message: 'Internal server error',
             error: e.message
         });

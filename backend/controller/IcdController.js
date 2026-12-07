@@ -4,6 +4,8 @@ import xlsx from 'node-xlsx';
 import Fuse from "fuse.js";
 import { fetchEntityCode, fetchLinearizationsForMMS, getToken, searchEntity, syncMappings } from "../helpers/service.js";
 import axios from "axios";
+import fs from "fs";
+import path from "path";
 dotenv.config();
 
 
@@ -593,10 +595,7 @@ function containsTerm(rawString, searchTerm) {
     // 2. Clean the search term and check if the array includes it
     const normalizedSearchTerm = searchTerm.trim().toLowerCase();
     return allTerms.includes(normalizedSearchTerm);
-}
-  
-  
-  export const IcdData = async (req, res) => {
+}export const IcdData = async (req, res) => {
     try {
       const searchTerm = req.query.q;
   
@@ -604,86 +603,106 @@ function containsTerm(rawString, searchTerm) {
         return res.status(400).json({ message: 'Search term not found!' });
       }
   
-      const icdRows = await prisma.icdCodes.findMany({
-        include: {
-          indexTerm: true
-        }
-      });
+      let icdRows = [];
+      try {
+        icdRows = await prisma.icdCodes.findMany({
+          include: {
+            indexTerm: true
+          }
+        });
+      } catch (dbErr) {
+        // Database unavailable or not seeded - continue to fallback
+      }
   
       const queryLower = searchTerm.toLowerCase().trim();
-  
-      // Find an exact match first
-      const exactMatch = icdRows.find(
-        row =>
-          (row.code && row.code.toLowerCase().trim() === queryLower) ||
-          (row.title && row.title.toLowerCase().trim() === queryLower) ||
-          (row.name && row.name.toLowerCase().trim() === queryLower) ||
-          // Use the containsTerm function on the raw synonym string
-          containsTerm(row.synonyms, queryLower) ||
-          (row.indexTerm && row.indexTerm.some(e => e.value.toLowerCase().trim() === queryLower))
-      );
 
-  
-      if (exactMatch) {
-        // Parse the synonyms here only if a match is found
-        const finalSynonyms = exactMatch.synonyms ? containsTerm.toString().split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim()) : [];
-        const finalIndexTerms = exactMatch.indexTerm ? exactMatch.indexTerm.map(e => e.value) : [];
-  
+      // If database is available and has rows, search database
+      if (icdRows && icdRows.length > 0) {
+        const exactMatch = icdRows.find(
+          row =>
+            (row.code && row.code.toLowerCase().trim() === queryLower) ||
+            (row.title && row.title.toLowerCase().trim() === queryLower) ||
+            (row.name && row.name.toLowerCase().trim() === queryLower) ||
+            containsTerm(row.synonyms, queryLower) ||
+            (row.indexTerm && row.indexTerm.some(e => e.value.toLowerCase().trim() === queryLower))
+        );
+
+        if (exactMatch) {
+          const finalSynonyms = exactMatch.synonyms ? exactMatch.synonyms.split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim()) : [];
+          const finalIndexTerms = exactMatch.indexTerm ? exactMatch.indexTerm.map(e => e.value) : [];
+    
+          return res.status(200).json({
+            message: 'Exact match found',
+            data: [{
+              code: exactMatch.code,
+              title: exactMatch.title || exactMatch.name,
+              type: exactMatch.type || 'TM2',
+              synonyms: [...finalSynonyms, ...finalIndexTerms]
+            }]
+          });
+        }
+      }
+
+      // Canonical dataset fallback (using preprocessed canonical_icd11.json)
+      const dataPath = path.resolve(process.cwd(), 'data', 'canonical_icd11.json');
+      let fallbackRows = [];
+      if (fs.existsSync(dataPath)) {
+        fallbackRows = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+      }
+
+      if (fallbackRows.length > 0) {
+        // Check exact match first
+        const exactCanonical = fallbackRows.find(row =>
+          (row.code && row.code.toLowerCase().trim() === queryLower) ||
+          (row.name && row.name.toLowerCase().trim() === queryLower)
+        );
+
+        if (exactCanonical) {
+          const synList = exactCanonical.synonyms ? exactCanonical.synonyms.split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim()) : [];
+          return res.status(200).json({
+            message: 'Exact match found',
+            data: [{
+              code: exactCanonical.code,
+              title: exactCanonical.name,
+              type: 'TM2',
+              synonyms: synList
+            }]
+          });
+        }
+
+        // Fuzzy match via Fuse
+        const icdFuse = new Fuse(fallbackRows, {
+          keys: ['code', 'name', 'synonyms', 'normalized_synonyms'],
+          threshold: 0.35,
+          ignoreLocation: true,
+          isCaseSensitive: false
+        });
+
+        const search = icdFuse.search(queryLower);
+        if (!search || search.length === 0) {
+          return res.json({ message: "No matching found", data: [] });
+        }
+
+        const searchArr = search.slice(0, 5).map(result => {
+          const el = result.item;
+          const syns = el.synonyms ? el.synonyms.split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim()) : [];
+          return {
+            code: el.code,
+            title: el.name,
+            type: 'TM2',
+            synonyms: syns
+          };
+        });
+
         return res.status(200).json({
-          message: 'Exact match found',
-          data: [{
-            code: exactMatch.code,
-            title: exactMatch.title,
-            type: exactMatch.type,
-            synonyms: [...finalSynonyms, ...finalIndexTerms]
-          }]
+          message: 'Data found successfully',
+          data: searchArr
         });
       }
-  
-      // If no exact match, proceed to fuzzy search
-      // For fuzzy search, we still need to normalize the data
-      const normalizedIcdRows = icdRows.map(row => {
-        const synonyms = row.synonyms ? row.synonyms.split(/\s*\([a-z0-9]+\)\s*/).filter(Boolean).map(s => s.trim().toLowerCase()) : [];
-        const indexTerms = row.indexTerm ? row.indexTerm.map((e) => e.value.toLowerCase().trim()) : [];
-        return {
-          ...row,
-          title: row.title ? row.title.toLowerCase().trim() : "",
-          code: row.code ? row.code.toLowerCase().trim() : "",
-          name: row.name ? row.name.toLowerCase().trim() : "",
-          indexTerms,
-          synonyms,
-        };
-      });
-  
-      const icdFuse = new Fuse(normalizedIcdRows, {
-        keys: ['code', 'title', 'synonyms', 'name', 'indexTerms'],
-        threshold: 0.3,
-        ignoreLocation: true,
-        isCaseSensitive: false
-      });
-  
-      const search = icdFuse.search(queryLower);
-  
-      if (!search || search.length === 0) {
-        return res.json({ message: "No matching found" });
-      }
-  
-      const searchArr = search.slice(0, 5).map((result) => {
-        const element = result.item;
-        return {
-          code: element.code,
-          title: element.title,
-          type: element.type,
-          synonyms: [...element.synonyms, ...element.indexTerms],
-        };
-      });
-  
-      res.status(200).json({
-        message: 'Data found successfully',
-        data: searchArr
-      });
+
+      return res.json({ message: "No matching found", data: [] });
     } catch (e) {
-      res.status(500).json({
+      return res.status(500).json({
         error: e.message,
         message: 'Internal server Error'
       });

@@ -5,7 +5,7 @@ import axios from 'axios';
 
 dotenv.config();
 
-const API_BASE_URL = `http://0.0.0.0:8004`
+const API_BASE_URL = process.env.MODEL_API_URL || "http://127.0.0.1:8004";
 
 // mapping for the namaste -> icd and icd->namaste
 export const mapping = async(req, res) => {
