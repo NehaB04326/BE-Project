@@ -160,7 +160,7 @@ function TranslateContent() {
         <div className={styles.emptyCard}>
           <ArrowLeftRight size={30} />
           <h3>No match found</h3>
-          <p>Nothing matched &ldquo;{data.query}&rdquo;. Try a simpler term or a code.</p>
+          <p>{data.noMatchReason || `Nothing matched “${data.query}”.`} Try a disease name, a symptom or a code.</p>
         </div>
       )}
 

@@ -122,6 +122,7 @@ export interface TranslateApiResponse {
   results: MappingResult[];
   latencyMs: number;
   agentic?: AgenticInsight | null;
+  noMatchReason?: string | null;
   error?: string;
 }
 

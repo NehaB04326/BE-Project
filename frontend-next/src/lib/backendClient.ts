@@ -66,6 +66,8 @@ interface RawAgenticResponse {
   fhir_bundle?: Record<string, unknown> | null;
   fhir_issues?: string[];
   llm_used?: boolean;
+  no_match?: boolean;
+  no_match_reason?: string;
 }
 
 // The LLM judge needs several seconds on a laptop, so allow a generous timeout.
@@ -82,7 +84,7 @@ async function runAgenticPipeline(query: string): Promise<RawAgenticResponse | n
     });
     if (!res.ok) return null;
     const json = (await res.json()) as RawAgenticResponse;
-    return json?.selected_mapping ? json : null;
+    return json?.selected_mapping || json?.no_match ? json : null;
   } catch {
     return null; // agents/Ollama unavailable -> caller falls back to plain semantic search
   }
@@ -334,6 +336,7 @@ export async function executeTranslation(rawInput: string, mode: SearchMode = 'a
   const results: MappingResult[] = [];
   let sourceUsed = 'Local Canonical Verified Index';
   let agentic: AgenticInsight | null = null;
+  let noMatchReason: string | null = null;
 
   // Case 1: Reverse lookup when user enters an exact ICD-11 code (e.g., SK00, SP11)
   if (exactIcd && !exactNamaste) {
@@ -419,7 +422,11 @@ export async function executeTranslation(rawInput: string, mode: SearchMode = 'a
   // Case 1b: Multi-agent pipeline (linguistic -> retrieval -> LLM judge -> FHIR) via FastAPI + Ollama
   if (results.length === 0 && health.fastapiOk) {
     const agent = await runAgenticPipeline(effectiveQuery);
-    if (agent && agent.selected_mapping) {
+    if (agent?.no_match) {
+      // The agents decided this is not a medical term: report that instead of falling back to a forced match
+      noMatchReason = agent.no_match_reason || "This doesn't look like a disease, symptom or code.";
+      sourceUsed = 'Multi-Agent Pipeline (LangGraph) + Ollama LLM Judge';
+    } else if (agent && agent.selected_mapping) {
       const pairs = agent.candidate_pairs || [];
       const verdicts = agent.judge_verdicts || [];
       // Rank candidates by the judge's final score (LLM 60% + vector 40%), best first
@@ -483,7 +490,7 @@ export async function executeTranslation(rawInput: string, mode: SearchMode = 'a
   }
 
   // Case 2: Call FastAPI Semantic Engine (directly or via Express /api/search/translate)
-  if (results.length === 0 && (health.fastapiOk || health.expressOk)) {
+  if (results.length === 0 && !noMatchReason && (health.fastapiOk || health.expressOk)) {
     let apiItems: RawSearchApiItem[] | null = null;
     let backendUsed: MappingResult['confidence']['backendSource'] = 'fastapi-semantic';
 
@@ -561,7 +568,7 @@ export async function executeTranslation(rawInput: string, mode: SearchMode = 'a
   }
 
   // Case 3: Resilient canonical exact + lexical scoring fallback when FastAPI/Express are offline
-  if (results.length === 0) {
+  if (results.length === 0 && !noMatchReason) {
     sourceUsed = 'Canonical Dataset Verified Index (Backend Services Offline)';
     const tokens = normLower.split(/[^a-z0-9]+/).filter((t) => t.length > 1);
 
@@ -648,5 +655,6 @@ export async function executeTranslation(rawInput: string, mode: SearchMode = 'a
     results,
     latencyMs: Date.now() - start,
     agentic,
+    noMatchReason,
   };
 }
