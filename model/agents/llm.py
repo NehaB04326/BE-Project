@@ -17,6 +17,7 @@ from typing import Any, Optional
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "llama3.2:3b")
 LLM_ENABLED = os.environ.get("LLM_ENABLED", "1") != "0"
+SEED = int(os.environ.get("LLM_SEED", "42"))
 
 _available: Optional[bool] = None
 
@@ -52,7 +53,7 @@ def _extract_json(text: str) -> Optional[Any]:
     return None
 
 
-def ask_json(system: str, user: str, temperature: float = 0.1, timeout: int = 60) -> Optional[dict]:
+def ask_json(system: str, user: str, temperature: float = 0.0, timeout: int = 60) -> Optional[dict]:
     """Ask the LLM for a JSON object. Returns None on any failure."""
     if not llm_available():
         return None
@@ -60,7 +61,8 @@ def ask_json(system: str, user: str, temperature: float = 0.1, timeout: int = 60
         "model": OLLAMA_MODEL,
         "stream": False,
         "format": "json",
-        "options": {"temperature": temperature},
+        # fixed seed: the same query must give the same answer every time (important for demos and evaluation)
+        "options": {"temperature": temperature, "seed": SEED},
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": user},

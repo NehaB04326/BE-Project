@@ -14,11 +14,13 @@ from .linguistic_agent import LinguisticAgent
 from .retrieval_agent import RetrievalAgent
 from .auditor_agent import AuditorAgent
 from .fhir_agent import FHIRAgent
+from .grounding import Grounding
 
 class AgenticOrchestrator:
     def __init__(self, model: SentenceTransformer, namaste_df: pd.DataFrame, icd11_df: pd.DataFrame,
                  namaste_emb: torch.Tensor, icd11_emb: torch.Tensor):
-        self.linguistic_agent = LinguisticAgent()
+        grounding = Grounding.from_dataframes(LinguisticAgent().normalize, namaste_df, icd11_df)
+        self.linguistic_agent = LinguisticAgent(grounding)
         self.retrieval_agent = RetrievalAgent(model, namaste_df, icd11_df, namaste_emb, icd11_emb)
         self.auditor_agent = AuditorAgent()
         self.fhir_agent = FHIRAgent()
@@ -34,7 +36,12 @@ class AgenticOrchestrator:
 
         # Wire Directed Edges
         builder.add_edge(START, "linguistic_analysis")
-        builder.add_edge("linguistic_analysis", "semantic_retrieval")
+        # Not a medical term (name, gibberish...) -> stop here instead of forcing a match
+        builder.add_conditional_edges(
+            "linguistic_analysis",
+            lambda st: "stop" if st.get("no_match") else "semantic_retrieval",
+            {"stop": END, "semantic_retrieval": "semantic_retrieval"},
+        )
         builder.add_edge("semantic_retrieval", "clinical_auditing")
         # Judge can send the pipeline back to retrieval once if confidence is too low
         builder.add_conditional_edges(
@@ -57,6 +64,10 @@ class AgenticOrchestrator:
             "phonetic_query": "",
             "english_query": "",
             "expanded_queries": [],
+            "term_check": "",
+            "grounded_terms": [],
+            "no_match": False,
+            "no_match_reason": "",
             "retry_count": 0,
             "judge_verdicts": [],
             "needs_retry": False,

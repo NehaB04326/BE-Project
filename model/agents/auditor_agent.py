@@ -10,6 +10,7 @@ Falls back to the old rule-based logic when the LLM is unavailable.
 """
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from .state import AgenticConversionState
 from .llm import ask_json
@@ -17,6 +18,7 @@ from .llm import ask_json
 MAX_RETRIES = 1
 LLM_WEIGHT = 0.6
 MAX_JUDGED = 8
+STRICT_VETO = True   # judge says "none fit" -> cap confidence at Low
 
 JUDGE_PROMPT = (
     "You are a strict clinical terminology judge for Indian traditional medicine (Ayurveda, Siddha, Unani) "
@@ -25,7 +27,17 @@ JUDGE_PROMPT = (
     "describe the same clinical condition. Be strict: related organ system is not enough. "
     'Reply ONLY with JSON: {"verdicts": [{"id": <number>, "score": <0.0-1.0>, "reason": "<one short sentence>"}], '
     '"best_id": <number or null>, "summary": "<2-3 sentence clinical justification for the best pair>"}. '
+    "Match specificity: if the query is a general term and the ICD-11 entity is one specific subtype of it (for example query 'headache' vs 'Migraine'), or the reverse, score at most 0.6. Entries titled 'unspecified' or 'other specified' are the right match for a general query. "
     "Use best_id null if no candidate is clinically equivalent."
+)
+
+SINGLE_PROMPT = (
+    "You are a strict clinical terminology judge for Ayurveda, Siddha, Unani and WHO ICD-11. "
+    "Decide whether the NAMASTE term and the ICD-11 entity describe the same clinical condition as the clinician's query. "
+    "Score guide: 0.9 = same condition; 0.6 = ICD-11 entity is broader or narrower but clearly the same condition family; "
+    "0.3 = only the same organ system; 0.0 = unrelated. "
+    "Match specificity: if the query is a general term and the ICD-11 entity is one specific subtype of it (for example query 'headache' vs 'Migraine'), or the reverse, score at most 0.6. Entries titled 'unspecified' or 'other specified' are the right match for a general query. "
+    'Reply ONLY with JSON: {"score": <0.0-1.0>, "reason": "<one short sentence>"}.'
 )
 
 
@@ -70,7 +82,35 @@ class AuditorAgent:
             f"Symptoms: {', '.join(state.get('extracted_symptoms', []))}\n\n"
             "Candidates:\n" + "\n".join(lines)
         )
-        return ask_json(JUDGE_PROMPT, user, temperature=0.0, timeout=90)
+        out = ask_json(JUDGE_PROMPT, user, temperature=0.0, timeout=90)
+        if not isinstance(out, dict) or not isinstance(out.get("verdicts"), list):
+            return out
+        # A small model often scores only a few of the candidates. Ask again, one candidate at a time, for the rest.
+        scored = set()
+        for v in out["verdicts"]:
+            try:
+                scored.add(int(v.get("id")))
+            except Exception:
+                pass
+        missing = [i for i in range(len(candidates)) if i not in scored]
+        if missing:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                extra = list(pool.map(lambda i: (i, self._judge_one(state, candidates[i])), missing))
+            for i, r in extra:
+                if isinstance(r, dict) and "score" in r:
+                    out["verdicts"].append({"id": i, "score": r.get("score"), "reason": r.get("reason", "")})
+        return out
+
+    def _judge_one(self, state, c):
+        user = (
+            f"Query: {state.get('raw_query')}\n"
+            f"English meaning (may be wrong): {state.get('english_query') or 'n/a'}\n"
+            f"NAMASTE [{c['namaste_code']}] {c['namaste_name']} ({c['namaste_system']})"
+            f"{' - ' + c['namaste_definition'][:160] if c.get('namaste_definition') else ''}\n"
+            f"ICD-11 [{c['icd11_code']}] {c['icd11_name']}"
+            f"{' | synonyms: ' + c['icd11_synonyms'][:120] if c.get('icd11_synonyms') else ''}"
+        )
+        return ask_json(SINGLE_PROMPT, user, temperature=0.0, timeout=60)
 
     def execute(self, state: AgenticConversionState) -> AgenticConversionState:
         candidates = state.get("candidate_pairs", [])[:MAX_JUDGED]
@@ -110,8 +150,11 @@ class AuditorAgent:
                                  "final_score": round(final, 4), "reason": reason})
             best_i = max(range(len(verdicts)), key=lambda k: verdicts[k]["final_score"])
             # the LLM may veto: best_id null means "nothing is equivalent"
-            if out.get("best_id") is None and verdicts[best_i]["final_score"] > 0.5:
-                verdicts[best_i]["final_score"] = round(verdicts[best_i]["final_score"] * 0.7, 4)
+            llm_scores = [v["llm_score"] for v in verdicts if v["llm_score"] is not None]
+            if STRICT_VETO and llm_scores and max(llm_scores) < 0.4:
+                # every candidate was judged and none is close: that must show as Low confidence
+                for v in verdicts:
+                    v["final_score"] = round(min(v["final_score"], 0.39), 4)
                 best_i = max(range(len(verdicts)), key=lambda k: verdicts[k]["final_score"])
             best = best_i
             llm_summary = str(out.get("summary", "")).strip()
@@ -127,6 +170,17 @@ class AuditorAgent:
         score = verdicts[best]["final_score"]
         sys = top.get("namaste_system") or state.get("system_detected", "Traditional Medicine")
         lin = self.determine_linearization(top["icd11_name"], top["icd11_code"])
+        # Term could not be verified (AI model offline and word not in the data): never show High confidence
+        unverified = state.get("term_check") == "unverified"
+        if unverified:
+            score = min(score, 0.39)
+        # Ambiguity guard: if a different ICD-11 code scores almost the same as the winner, the pick is a coin flip.
+        rivals = [v for i, v in enumerate(verdicts)
+                  if i != best and v["final_score"] >= score - 0.05
+                  and candidates[i]["icd11_code"] != top["icd11_code"]]
+        ambiguous = bool(rivals)
+        if ambiguous:
+            score = min(score, 0.69)
         tier, passed = self._tier(score)
         # The small LLM's free-text summary can describe a different candidate than the one the blended
         # score picked, so explain the chosen pair with its OWN per-candidate reason instead.
@@ -138,13 +192,16 @@ class AuditorAgent:
         else:
             justification = self.rule_justification(top["namaste_name"], top["icd11_name"], sys, score, lin)
 
-        needs_retry = (not passed) and retry < MAX_RETRIES
+        if ambiguous:
+            justification += " Several ICD-11 codes fit about equally well, so a clinician should choose."
+        needs_retry = (not passed) and retry < MAX_RETRIES and not unverified
         audit.append({
             "agent": self.agent_name,
             "timestamp": datetime.utcnow().isoformat() + "Z",
             "mode": mode,
             "decision": f"Judged {len(candidates)} candidates; best [{top['namaste_code']} -> {top['icd11_code']}] "
                         f"= {tier} ({score * 100:.1f}%) under {lin}."
+                        + (" Other ICD-11 codes scored almost the same." if ambiguous else "")
                         + (" Confidence too low: requesting wider retrieval." if needs_retry else ""),
             "verdicts": verdicts,
             "clinical_rationale": justification,

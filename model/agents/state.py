@@ -16,6 +16,10 @@ class AgenticConversionState(TypedDict):
     phonetic_query: str
     english_query: str            # LLM: plain-English clinical meaning
     expanded_queries: List[str]   # LLM: synonyms / alternate phrasings
+    term_check: str               # clinical | not_clinical | unverified (is the input a medical term?)
+    grounded_terms: List[str]     # words of the query that occur in the NAMASTE / ICD-11 data
+    no_match: bool                # input is not a medical term: stop, do not search
+    no_match_reason: str
 
     # Agent 2: Semantic Discovery & Retrieval
     namaste_matches: List[Dict[str, Any]]
